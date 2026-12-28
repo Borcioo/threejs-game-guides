@@ -9,6 +9,7 @@ Hands-on guides to graphics techniques for three.js games, with WebGPU and TSL. 
 | [A realistic sea](https://borcioo.github.io/threejs-game-guides/guides/realistic-sea/) | [`src/demos/sea`](src/demos/sea) | [`skills/threejs-realistic-sea`](skills/threejs-realistic-sea/SKILL.md) |
 | [Clouds and haze](https://borcioo.github.io/threejs-game-guides/guides/clouds-and-haze/) | [`src/demos/clouds`](src/demos/clouds) | [`skills/threejs-clouds-and-haze`](skills/threejs-clouds-and-haze/SKILL.md) |
 | [Rivers and roads](https://borcioo.github.io/threejs-game-guides/guides/rivers-and-roads/) | [`src/demos/laying`](src/demos/laying) | [`skills/threejs-rivers-and-roads`](skills/threejs-rivers-and-roads/SKILL.md) |
+| [Depth in flat textures](https://borcioo.github.io/threejs-game-guides/guides/texture-depth/) | [`src/demos/depth`](src/demos/depth) | [`skills/threejs-texture-depth`](skills/threejs-texture-depth/SKILL.md) |
 
 ## Work on it
 

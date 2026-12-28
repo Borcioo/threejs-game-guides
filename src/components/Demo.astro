@@ -4,7 +4,7 @@ import { Image } from "astro:assets";
 
 interface Props {
   /** A key of `DEMOS` below. */
-  name: "sea" | "clouds" | "laying";
+  name: "sea" | "clouds" | "depth" | "laying";
   poster: ImageMetadata;
   /** What one sees, for people who can't see it. */
   label: string;
@@ -49,6 +49,10 @@ const { name, poster, label, loading, hint = "drag to look around" } = Astro.pro
       const { startClouds } = await import("../demos/clouds/scene.js");
       return startClouds(canvas, options);
     },
+    async depth(canvas, options) {
+      const { startDepth } = await import("../demos/depth/scene.js");
+      return startDepth(canvas, options);
+    },
     async laying(canvas, options) {
       const { startLaying } = await import("../demos/laying/scene.js");
       return startLaying(canvas, options);
@@ -66,7 +70,7 @@ const { name, poster, label, loading, hint = "drag to look around" } = Astro.pro
         status.hidden = false;
         status.textContent = text;
       };
-      for (const range of this.querySelectorAll<HTMLInputElement>("input[type=range]")) {
+      for (const range of this.querySelectorAll<HTMLInputElement>("input[data-unit]")) {
         const value = range.insertAdjacentElement("afterend", document.createElement("output"))!;
         const tell = () => (value.textContent = range.value + (range.dataset.unit ?? ""));
         range.addEventListener("input", tell);
@@ -80,7 +84,8 @@ const { name, poster, label, loading, hint = "drag to look around" } = Astro.pro
           this.classList.add("running");
           controls.hidden = false;
           note.textContent = `${demo.isWebGPU ? "WebGPU" : "WebGL 2"} · ${this.dataset.hint}`;
-          controls.addEventListener("change", ({ target }) => {
+          // `input` and not `change`, so that sliders work while they are dragged.
+          controls.addEventListener("input", ({ target }) => {
             const { name, type, value, checked } = target as HTMLInputElement;
             demo.set(name, type === "checkbox" ? checked : value);
           });

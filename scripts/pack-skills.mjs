@@ -7,6 +7,7 @@ const REFERENCES = {
   "threejs-clouds-and-haze": "src/demos/clouds",
   "threejs-rivers-and-roads": "src/demos/laying",
   "threejs-realistic-sea": "src/demos/sea",
+  "threejs-texture-depth": "src/demos/depth",
 };
 
 /** A zip without compression: a header and the bytes for each file, then a list of them all. */
