@@ -3,9 +3,13 @@ import poster from "../assets/sea/demo.jpg";
 import Demo from "./Demo.astro";
 ---
 
-<Demo name="sea" poster={poster} label="Live demo: a sandy island in the sea. Drag to look around." loading="Baking waves and foam…">
-  <label>View <select name="view"><option value="above">From above</option><option value="beach">Beach</option><option value="open">Open sea</option><option value="top">Straight down</option></select></label>
+<Demo name="sea" poster={poster} label="Live demo: a sandy island with a jetty in the sea. Drag to look around." loading="Baking waves and foam…">
+  <label>View <select name="view"><option value="above">From above</option><option value="beach">Beach</option><option value="breaker">In the surf</option><option value="jetty">Jetty</option><option value="open">Open sea</option><option value="top">Straight down</option></select></label>
+  <label>Wind <select name="wind"><option value="calm">Calm</option><option value="breeze" selected>Breeze</option><option value="storm">Storm</option></select></label>
+  <label>Blows toward <input type="range" name="direction" min="0" max="355" step="5" value="15" data-unit="°" /></label>
   <label>Time <select name="time"><option value="day">Day</option><option value="sunset">Sunset</option></select></label>
   <label>Show <select name="picture"><option value="0">The sea</option><option value="1">Distance to the shore</option><option value="2">Foam</option><option value="3">Slopes</option></select></label>
+  <label><input type="checkbox" name="curling" checked /> Curling crests</label>
+  <label><input type="checkbox" name="reflections" checked /> Reflections</label>
   <label><input type="checkbox" name="patching" checked /> Break up the repeat</label>
 </Demo>

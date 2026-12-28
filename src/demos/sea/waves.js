@@ -21,8 +21,11 @@ function random(seed) {
   };
 }
 
-/** Picks the waves: direction, height and phase. They travel towards +y of the texture. */
-function spectrum(seed) {
+/**
+ * Picks the waves: direction, height and phase. They travel towards +y of the texture.
+ * `falls`: how fast waves get lower as they get shorter. `aligned`: how closely they keep to the wind.
+ */
+function spectrum(seed, { falls, aligned }) {
   const next = random(seed);
   const waves = [];
   let energy = 0;
@@ -32,8 +35,8 @@ function spectrum(seed) {
       const [a, b] = [next(), next()];
       if (n < CYCLES.min || n > CYCLES.max) continue;
       const along = y / n; // 1 = with the wind, -1 = against it
-      const spread = along > 0 ? 0.12 + 0.88 * along : 0.07;
-      const height = (Math.sqrt(-Math.log(1 - a)) * spread) / (n * n);
+      const spread = along > 0 ? along ** aligned + (0.12 / aligned) * (1 - along) : 0.07 / aligned;
+      const height = (Math.sqrt(-Math.log(1 - a)) * spread) / n ** falls;
       // Whole turns per loop: this rounding is what makes the end of the loop meet its beginning.
       const turns = Math.round(LOOP * Math.sqrt((9.81 * n) / (2 * Math.PI)));
       waves.push({ x, y, n, height, turns, phase: 2 * Math.PI * b });
@@ -81,9 +84,10 @@ function ifft2(re, im) {
   for (let k = 0; k < SIZE; k++) line(k, SIZE);
 }
 
-/** Bytes, frame after frame. R, G: slope along x and y. B: height. A: how close the crest is to breaking. */
-export function bakeWaves(seed = 7) {
-  const waves = spectrum(seed);
+/** Bytes, frame after frame, for the `character` of one wind (see winds.js). R, G: slope along x and y. B: height. A: how close the crest is to breaking. */
+export function bakeWaves(character, seed = 7) {
+  const waves = spectrum(seed, character);
+  const { sharp } = character; // 0 = round waves, 1 = as sharp as deep water makes them
   const count = SIZE * SIZE;
   const wrap = SIZE - 1;
   const out = new Uint8Array(4 * count * FRAMES);
@@ -109,10 +113,10 @@ export function bakeWaves(seed = 7) {
       height.re[k] += c;
       height.im[k] += s;
       // Water moves in circles, which draws it together at the crests. Multiplying by i turns the cosine into that push.
-      pushX.re[k] -= (s * x) / n;
-      pushX.im[k] += (c * x) / n;
-      pushY.re[k] -= (s * y) / n;
-      pushY.im[k] += (c * y) / n;
+      pushX.re[k] -= (s * x * sharp) / n;
+      pushX.im[k] += (c * x * sharp) / n;
+      pushY.re[k] -= (s * y * sharp) / n;
+      pushY.im[k] += (c * y * sharp) / n;
     }
     for (const f of [height, pushX, pushY]) ifft2(f.re, f.im);
 

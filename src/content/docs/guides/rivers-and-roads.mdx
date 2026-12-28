@@ -178,6 +178,27 @@ Wherever the road line lies in the water, there is a crossing.
 A road that is heaped up through a river blocks it. After each change, walk along the river and check that the bed is below the water everywhere.
 </Aside>
 
+## Falling water
+
+The game has waterfalls where a river drops over a ledge. The demo doesn't, but these are the parts that mattered:
+
+**Pattern by age.** Don't scroll a texture down. Give each vertex the seconds since its water left the lip. A pattern read by *when that water left* speeds up and stretches on its way down, as real water does:
+
+```js
+const left = time.sub(since); // when the water that is here now went over the lip
+const threads = noise(vec2(across.div(0.13), left.div(0.14))); // 13 cm wide, 0.14 s long
+```
+
+**Clear water with white threads.** The obvious way, a white texture with holes cut into it, looks like paint on the rock. Start from water in the color of the river, about half transparent. Then add thin white threads in several widths, few at the lip and more farther down.
+
+**Depth from layers.** One sheet looks flat. Three sheets, one behind the other and each a little faster than the last, move against each other. From the side they are only lines, so a few strips across fill the gap.
+
+**Wet rock behind it.** A dark, transparent sheet on the wall does more for the look than another layer of water. Draw its pattern out long, as even noise turns into round spots.
+
+**The same light as the wall.** In the shade, bright foam looks cut out. Check a fall in sun, in shade, at night, from the side and from 3 m away. Ours failed at least one of these in every early version.
+
+Air holds falling water back, so let it reach about 19 m/s and no more. For the foam at the foot and the spray, soft sprites that fade before the wall are enough.
+
 ## What it takes
 
 The demo works on 1.6 × 1.6 km with a height every 2.5 m, which makes 411,000 heights. In our tests, one run took about 0.6 to 1.7 seconds in Node on a small cloud server with other jobs beside it. We have not measured other computers. The demo shows the time for yours below the picture.
@@ -198,7 +219,7 @@ A picture from above hides a lot. We ran the generator on several lands, with br
 
 ## Limits
 
-- The demo has no waterfalls. Steep water only turns white.
+- The demo has no waterfalls. Steep water only turns white. The section on falling water tells how the game does it.
 - The road may cross itself when a pin forces it to. There are no junctions or underpasses.
 - On a steep stream, two fords close together can want different heights, and one of them then blocks the water. The check above finds it. Take bridges there.
 - If the slope limit is too low for the climb, you get a high bank or a deep cut. The line below the demo tells you.
