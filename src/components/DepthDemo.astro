@@ -1,0 +1,15 @@
+---
+import poster from "../assets/depth/demo.jpg";
+import Demo from "./Demo.astro";
+---
+
+<Demo name="depth" poster={poster} label="Live demo: stony ground in front of a rock wall, flat on the left of a movable line and with depth on the right. Drag to look around." loading="Baking stones, mud and rock…">
+  <label>View <select name="view"><option value="ground">Ground</option><option value="low">Low over the ground</option><option value="wall">Wall</option><option value="above">Straight down</option></select></label>
+  <label>Ground <select name="surface"><option value="stones">Stones in sand</option><option value="mud">Cracked mud</option></select></label>
+  <label>Left side <select name="compare"><option value="normal">Normal map</option><option value="color">Color only</option><option value="once">One look (simple parallax)</option><option value="none">Same as the right</option></select></label>
+  <label>Depth <input type="range" name="deep" min="0" max="2" step="0.05" value="1" /></label>
+  <label>Steps <input type="range" name="steps" min="2" max="64" step="1" value="32" /></label>
+  <label>Sun <input type="range" name="sun" min="8" max="80" step="1" value="32" /></label>
+  <label><input type="checkbox" name="shadows" checked /> Shadows in the hollows</label>
+  <label><input type="checkbox" name="mesh" /> Show the triangles</label>
+</Demo>

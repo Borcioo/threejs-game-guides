@@ -1,0 +1,233 @@
+---
+title: Depth in flat textures in three.js
+description: Make stones, cracks and rock look three-dimensional on a flat polygon with parallax occlusion mapping, with self-shadows, in WebGPU and TSL.
+sidebar:
+  label: Depth in flat textures
+---
+import { Image } from "astro:assets";
+import { Aside, LinkButton } from "@astrojs/starlight/components";
+import DepthDemo from "../../../components/DepthDemo.astro";
+import groundNormal from "../../../assets/depth/ground-normal.jpg";
+import groundDepth from "../../../assets/depth/ground-depth.jpg";
+import oneLook from "../../../assets/depth/one-look.jpg";
+import stepsFew from "../../../assets/depth/steps-few.jpg";
+import stepsMany from "../../../assets/depth/steps-many.jpg";
+import shadowsOff from "../../../assets/depth/shadows-off.jpg";
+import shadowsOn from "../../../assets/depth/shadows-on.jpg";
+import wallNormal from "../../../assets/depth/wall-normal.jpg";
+import wallDepth from "../../../assets/depth/wall-depth.jpg";
+import mud from "../../../assets/depth/mud.jpg";
+
+The ground below is two triangles. So is the front of the wall. The stones hide each other, shade each other and shift as you move, but none of them exists as geometry: each pixel works out which part of the texture the eye would really see.
+
+<DepthDemo />
+
+Drag the white line to compare. Turn on **Show the triangles** to see what is really there.
+
+The technique is called **parallax occlusion mapping**. We use it for stony ground and cliffs in a desert racing game that runs in the browser. The textures here are not from the game; the demo makes its own when it starts.
+
+You should know three.js materials and a little TSL. The code runs on three.js r188.
+
+<LinkButton href="https://github.com/Borcioo/threejs-game-guides/tree/main/src/demos/depth" icon="github">Demo source</LinkButton>
+<LinkButton href="/threejs-game-guides/skills/threejs-texture-depth.zip" variant="secondary" icon="download">Skill for Claude</LinkButton>
+
+## When this is the right choice
+
+| You want | Use |
+|---|---|
+| Fine grain: sand, plaster, fabric | a normal map; there is no depth to see |
+| Stones, cracks, bricks, rock, from a few centimeters to some decimeters deep | this technique |
+| Shapes that stand out against the sky, or that wheels and feet touch | real geometry |
+
+The last row matters most. The outline of the object stays flat, and physics knows nothing about the stones.
+
+## Why a normal map is not enough
+
+A normal map changes how light falls on a surface. It doesn't move anything. From above, that is convincing. Near the ground, the stones look painted on, because a real stone would cover what lies behind it.
+
+<div class="pair not-content">
+  <figure><Image src={groundNormal} alt="Stones that are shaded but look pressed flat into the ground" /><figcaption>Normal map</figcaption></figure>
+  <figure><Image src={groundDepth} alt="The same stones stand out of the sand and hide what is behind them" /><figcaption>The same texture with depth</figcaption></figure>
+</div>
+
+## 1. Give the texture a height
+
+You need one more number per pixel: how high the surface is there. White is level with the polygon, black is the deepest place. The surface only ever goes **down** from the polygon.
+
+Two RGBA textures hold everything:
+
+| Texture | RGB | Alpha |
+|---|---|---|
+| `colors` (sRGB) | color | height |
+| `details` (linear) | normal x, normal y, roughness | ambient occlusion |
+
+Alpha is never treated as sRGB, so the height stays linear next to the color.
+
+Two more numbers belong to each texture, both in meters: `tile`, the width it covers, and `relief`, the distance from black to white. The stones in the demo have a tile of 3 m and a relief of 0.17 m. With real units you can compare a texture with the real thing, and the depth stays right when you change the tile.
+
+<Aside type="tip">
+Make the normals and the occlusion from the same height. If they come from another source, light and depth contradict each other. Keep shadows out of the color, too.
+</Aside>
+
+## 2. Follow the look into the surface
+
+Take the direction from the camera to the pixel, and split it into the part that goes into the surface and the part that goes along it. Their ratio says how far the place on the texture moves for each meter of depth:
+
+```js title="depth.js"
+const look = normalize(positionWorld.sub(cameraPosition));
+const into = dot(look, out).negate();                 // how steeply we look in
+const aside = vec2(dot(look, across), dot(look, along)).div(into.max(0.05));
+```
+
+`across`, `along` and `out` are the axes of the texture in the world. On level ground they are simply x, z and y. You don't need tangents for that.
+
+Older parallax mapping reads the height once and moves the texture by that much. It assumes that the height is the same where the look ends up. Where the surface is steep, that is wrong:
+
+<div class="pair not-content">
+  <figure><Image src={oneLook} alt="Stones with torn, wavy outlines" /><figcaption>One look: the stones are torn</figcaption></figure>
+  <figure><Image src={groundDepth} alt="Stones with clean outlines" /><figcaption>Following the look step by step</figcaption></figure>
+</div>
+
+So walk down the ray in steps and stop at the first one that is below the surface:
+
+```js title="depth.js"
+Loop(steps, () => {
+  If(left.lessThanEqual(0), () => { Break(); });
+  above.assign(left);                                 // still so far above the surface
+  share.addAssign(float(1).div(steps));
+  left.assign(depthAt(move.mul(share)).sub(share));
+});
+```
+
+`share` runs from 0 at the polygon to 1 at the bottom. `left` is the distance that remains to the surface.
+
+### Find the point between two steps
+
+The surface lies somewhere between the last two steps. Assume that it is straight there and take the point where the two lines cross:
+
+```js title="depth.js"
+share.subAssign(left.negate().max(0).div(above.sub(left).max(1e-4)).div(steps));
+```
+
+This costs no extra texture read. If you leave it out, the stones consist of terraces. With too few steps, you still see some:
+
+<div class="pair not-content">
+  <figure><Image src={stepsFew} alt="Rings run around the stones like contour lines" /><figcaption>5 steps</figcaption></figure>
+  <figure><Image src={stepsMany} alt="Smooth stones" /><figcaption>32 steps</figcaption></figure>
+</div>
+
+16 to 24 steps are enough for gravel and shallow cracks. Deep rock needs 32 or more. Try the **Steps** slider in the view *Low over the ground*, where it is hardest.
+
+## 3. Read the texture without seams
+
+This is the part that most often goes wrong. A graphics card chooses the sharpness of a texture (its mip level) by comparing neighboring pixels. But two neighbors can end up on different stones, far apart on the texture. The card then takes a blurred level, and thin seams run around every stone.
+
+Tell it the sharpness yourself, from the place **before** the shift:
+
+```js title="depth.js"
+// In the loop: one level, worked out before it starts
+const level = log2(pixel.mul(SIZE)).max(0);
+colors.sample(place).level(level).a;
+
+// At the end: the found place, with the gradients of the flat one
+map.sample(flat.add(found.xy)).grad(dFdx(flat), dFdy(flat));
+```
+
+Use the found place for color, normal, roughness and occlusion alike.
+
+## 4. Let the stones shade each other
+
+From the found place, walk again, this time up toward the sun. If something sticks out above the way, the place is in shade:
+
+```js title="depth.js"
+Loop({ start: int(1), end: int(SUN_STEPS), condition: "<=" }, ({ i }) => {
+  const way = float(i).div(SUN_STEPS);
+  const over = share.mul(way.oneMinus()).sub(depthAt(/* the place so far along the way */));
+  dark.assign(max(dark, over.mul(way.oneMinus())));   // near stones count more
+});
+```
+
+Since `dark` grows with how far the stone sticks out, the edges come out soft.
+
+<div class="pair not-content">
+  <figure><Image src={shadowsOff} alt="Stones from above, evenly lit sand between them" /><figcaption>Without</figcaption></figure>
+  <figure><Image src={shadowsOn} alt="The same stones, each with a shadow on the sand to its right" /><figcaption>With shadows</figcaption></figure>
+</div>
+
+These shadows should dim the sun only, not the light from the sky. If your sun casts shadows, three.js has a place for that. A second hook makes the shadows of *other* objects bend over the stones:
+
+```js title="depth.js"
+material.receivedShadowNode = (shadow) => shadow.mul(sunInHollows);
+material.receivedShadowPositionNode = placeInTheHollow;   // in the world, below the polygon
+```
+
+`receivedShadowNode` only runs for lights with `castShadow` on, and on meshes with `receiveShadow` on.
+
+## 5. Keep it calm far away and at flat angles
+
+**Fade it out with distance.** Hollows are full up to 22 m and gone at 42 m. From there on, the normal map does the job, and the `If` around the march skips all of its reads.
+
+**Limit the shift.** When you look almost along the surface, the ratio from step 2 goes to infinity. The steps get so long that they jump over stones, and the picture swims when you move. The demo stops at a shift of 3 times the depth. In the game, we use 1.8. Hollows look a little shallower at flat angles then, which is hard to notice.
+
+## Walls work the same way
+
+Only the axes change: x across, y along, z out.
+
+```js title="scene.js"
+const lying = { at: positionWorld.xz, across: X, along: Z, out: Y };
+const standing = { at: positionWorld.xy, across: X, along: Y, out: Z };
+```
+
+<div class="pair not-content">
+  <figure><Image src={wallNormal} alt="A wall of sandstone blocks that looks printed" /><figcaption>Normal map</figcaption></figure>
+  <figure><Image src={wallDepth} alt="The same wall with deep joints and ledges that hide each other" /><figcaption>With depth</figcaption></figure>
+</div>
+
+If a material blends several textures, as terrain does, don't march into each of them. Take the one with the largest share and fade the depth out where two shares are close to each other.
+
+## What it costs
+
+The price is texture reads for each pixel. In the demo, for one that is near:
+
+| Part | Reads |
+|---|---|
+| Color and details | 2 |
+| March along the look | 1, plus up to one per step, so at most 33 with 32 steps; fewer where it hits early |
+| March to the sun | 14 |
+
+We have not measured this demo's frame time. In the game, with 18 to 28 steps and without the march to the sun, one run in WebGPU at 4K on a desktop graphics card gave a median frame time between 0.4 ms lower and 0.4 ms higher, depending on the view. That is about as much as the measurement scatters, so take it as "small", not as a number. Phones are not measured.
+
+To save more, use fewer steps when looking straight down, where the shift is small.
+
+## Traps
+
+- **Seams around the stones:** the mip level comes from the shifted place. See step 3.
+- **Stretched color on steep sides.** The texture has few pixels there. Round the stones a little, and avoid jumps in the height from one pixel to the next.
+- **Terraces that more steps don't cure.** The height has 256 levels. Use the whole range from 0 to 255, and don't compress it with loss.
+- **The depth points outward.** Then the height is inverted, or the normal's y is flipped. Light a single stone from one side and check that its bright side faces the light.
+- **Things float.** An object placed on the polygon stands on the level of the highest stones. Sink it a little.
+- **Depth that swims when the camera turns.** The look has to start at the camera and go to the pixel. The camera's forward direction is not the same.
+
+## Limits
+
+- The outline stays straight. Look at the edge of the wall in the demo.
+- An object that cuts through the surface is cut off along the polygon, not along the stones. Writing the found depth into `depthNode` would fix that, but the card then has to run the shader for hidden pixels too. We didn't try it.
+- The surface can't overhang. There is only one height for each place.
+- The tile repeats. From above and far away you can see that in the demo.
+
+<Image src={mud} alt="Dry lake bed: thick plates of mud with deep cracks between them" />
+
+## three.js will bring its own
+
+The development version of three.js has a helper for the march, [`parallaxOcclusionMapping`](https://github.com/mrdoob/three.js/blob/dev/examples/jsm/tsl/utils/parallaxOcclusionMapping.js). It is not part of r188. It returns the shifted UV and the depth, so steps 3 to 5 remain yours. If you only need the march on a mesh with UVs, wait for it or start from there.
+
+## Use it with a coding agent
+
+The [skill](/threejs-game-guides/skills/threejs-texture-depth.zip) holds these rules and the demo's source files. For Claude Code, unzip it into `~/.claude/skills/`. In the Claude app, upload the zip where you manage skills. Then ask for depth in one of your own textures.
+
+## Sources
+
+- Natalya Tatarchuk, [Practical Parallax Occlusion Mapping](https://www.advances.realtimerendering.com/s2006/Tatarchuk-POM.pdf), SIGGRAPH 2006: the technique, with soft shadows.
+- [three.js](https://github.com/mrdoob/three.js), MIT: `parallaxOcclusionMapping` in the development version.
+
+The code of this guide is under the [MIT license](https://github.com/Borcioo/threejs-game-guides/blob/main/LICENSE). Made by Borcioo with Claude.
