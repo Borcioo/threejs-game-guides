@@ -1,0 +1,215 @@
+---
+title: Rivers and roads from a few points in three.js
+description: Lay rivers with natural bends and roads with real slopes into a three.js terrain. Path finding, bank erosion, cut and fill, bridges and fords, with a live demo.
+sidebar:
+  label: Rivers and roads
+---
+import { Image } from "astro:assets";
+import { Aside, LinkButton } from "@astrojs/starlight/components";
+import LayingDemo from "../../../components/LayingDemo.astro";
+import changes from "../../../assets/laying/changes.jpg";
+import lines from "../../../assets/laying/lines.jpg";
+import straight from "../../../assets/laying/straight.jpg";
+import winding from "../../../assets/laying/winding.jpg";
+import bridge from "../../../assets/laying/bridge.jpg";
+import ford from "../../../assets/laying/ford.jpg";
+import game from "../../../assets/laying/game.jpg";
+
+Rivers and roads drawn by hand take hours, and you start over when the terrain changes. Here you give three points for each. A script finds the valley, lets the river bend, digs its bed, looks for a way for the road, and builds a bridge where the two meet.
+
+<LayingDemo />
+
+Drag the blue pins to move the river and the orange ones to move the road. The demo is a simplified version of the scripts behind a desert racing game that runs in the browser. This bridge in the game was placed the same way:
+
+<Image src={game} alt="A timber bridge with railings leads a gravel road over a river in the desert" />
+
+You should know a little JavaScript. The generator is plain code without three.js, so you can run it in a worker, in Node or in a build step. The pictures use three.js r188.
+
+<LinkButton href="https://github.com/Borcioo/threejs-game-guides/tree/main/src/demos/laying" icon="github">Demo source</LinkButton>
+<LinkButton href="/threejs-game-guides/skills/threejs-rivers-and-roads.zip" variant="secondary" icon="download">Skill for Claude</LinkButton>
+
+## The order matters
+
+1. Bare land, as a grid of heights
+2. River: valley, bends, water level, bed
+3. Road: way, heights, crossings, earth
+4. Meshes, plants and stones
+
+The river comes first because water can't choose. The road then sees the finished river and deals with it. If you change the river, lay the roads again.
+
+<Image src={lines} alt="The bare land with three lines: a white valley line, a blue river that swings around it, and an orange road" />
+
+This is *Lines on the bare land* in the demo. White is the valley, blue is the river that grew out of it, orange is the road.
+
+## The river
+
+### 1. Find the valley
+
+Run Dijkstra's algorithm over a grid of 10 m cells. The costs make it behave like water:
+
+```js title="river.js"
+const cost = best[cell]
+  + SEARCH * Math.hypot(di, dj) * (1 + dear[next])
+  + 30 * Math.max(0, heights[next] - heights[cell]); // a meter up costs as much as 30 along
+```
+
+`dear` compares each cell with the ground around it. Hollows are cheap and ridges are expensive. Real water would stop in the first dip. This search climbs out of it, and the bed is dug through later.
+
+### 2. Let the bends grow
+
+A sine wave along the valley looks like a sine wave. Real bends grow: the water swings out of one bend and eats into the bank a little farther down. [Howard and Knutson](https://doi.org/10.1029/WR020i011p01659) turned this into a rule in 1984, and it is short:
+
+```js title="river.js"
+// bend: width / radius at each point. above: the bends upstream, slowly forgotten.
+above = above * FORGETS + bend * (1 - FORGETS);
+const move = bend - 2.5 * above * gate; // sideways, in shares of the width
+```
+
+Each bend tries to straighten itself while the bends above it push it on. Start with small random wobbles and repeat a few hundred times. Bends of about 12 river widths win by themselves, and that is close to what real rivers have.
+
+<div class="pair not-content">
+  <figure><Image src={straight} alt="A river that runs almost straight through the plain" /><figcaption>Winding 1: the valley line alone</figcaption></figure>
+  <figure><Image src={winding} alt="The same river in wide loops" /><figcaption>Winding 2: the same valley and seed</figcaption></figure>
+</div>
+
+`gate` keeps the growth in check:
+
+- **Winding.** Each stretch stops once it is long enough for its piece of valley.
+- **Slope.** Bends fade out between 2.5% and 7%. Steep streams run straight.
+- **Tightness.** No radius goes below about 2.6 widths.
+- **Room.** A bend stays out of ground that stands 8 m or more above the water.
+
+If two bends come close, cut the loop off. Rivers do the same.
+
+<Aside type="caution" title="Measure in river widths">
+Space the points half a width apart and give every length in widths. In meters, bends that suit the wide river near the sea are far too large for the stream at the spring.
+</Aside>
+
+Also spread the gates over neighboring points: take the smallest value within four points, then the mean. We skipped this at first, and the line began to shake until it had radii smaller than the river is wide.
+
+### 3. Set the water level
+
+Go down the river and look at the ground from bank to bank. The water lies 0.7 m below the lowest height so far:
+
+```js
+least = Math.min(least, heightAt(x, z) - 0.7);
+```
+
+Water made this way can't run uphill. Do it for the finished river, not only for the valley, because a bend may have reached lower ground.
+
+### 4. Dig the bed
+
+The bed depends on where you are in the bend. Outside, it is deep with a steep bank. Inside, it is shallow with a flat bar of gravel. The deepest place lies a little downstream of the middle of the bend.
+
+For each corner of the grid, don't use only the nearest point of the river. Inside a bend, the nearest point jumps from one arm to the other and leaves a crease in the bank. Take a weighted mean instead, and let more points count the farther away the corner is.
+
+### 5. Put water where the level is above the ground
+
+The water isn't a ribbon. It uses the same grid squares as the terrain, with the water level as height. The depth buffer then cuts it off exactly where the ground comes up. Store the depth in an attribute and use it for color and for a soft edge:
+
+```js title="scene.js"
+const depth = attribute("depth", "float"); // water level - ground
+material.opacityNode = smoothstep(0, 0.4, depth).mul(/* clear to cloudy */);
+```
+
+The sea is part of the same mesh, so the mouth needs no special treatment.
+
+## The road
+
+### 1. Find a way that a car can drive
+
+A road can't turn on the spot. So the search state is a cell **and a heading**, 16 of them. From each state there are three moves: straight on, a little left, a little right. The length of a step follows from the tightest bend that you allow.
+
+```js title="road.js"
+cost += 0.6 * steep ** 2             // steep = slope / steepest allowed
+  + 25 * Math.max(0, steep - 1)      // above the limit: very expensive
+  + 2.5 * aside                      // land that falls to the side needs more digging
+  + dear[over];                      // water and river banks
+```
+
+You don't have to program hairpins. With a low limit for the slope, they come out of the search. Set *Steepest road* to 8% and watch the climb get longer.
+
+Over the river, tell the search the height that the road will have there, not the height of the river bed.
+
+Then round the line. Move each point toward the middle of its neighbors, first everywhere, then only where a bend is still too tight.
+
+### 2. Choose the heights
+
+The road should follow the land without ever being steeper than the limit. Two curves do this. One is the highest line that never needs a bank, the other is the lowest line that never needs a cut, both within the slope limit. Take the middle:
+
+```js title="road.js"
+for (let k = 0; k < heights.length; k++) {
+  const rise = slope * Math.abs(along[k] - along[i]);
+  over = Math.min(over, heights[k] + rise);
+  under = Math.max(under, heights[k] - rise);
+}
+return (over + under) / 2;
+```
+
+The mean of two such lines keeps the limit too. On a hillside, aim lower, so that the road is cut into the slope. A bank would hardly find a foot there.
+
+### 3. Move the earth
+
+From the edge of the road, a cut rises with 0.9 m for each meter and a bank falls with 0.55. The ground in between stays as it is:
+
+```js title="road.js"
+const low = top - beside * 0.55;
+const high = top + beside * 0.9;
+heights[k] = clamp(heights[k], low, high);
+```
+
+<Image src={changes} alt="The land in grey, with orange where ground was dug away and blue where it was heaped up along river and road" />
+
+*Dug and heaped* in the demo shows the result: orange was dug away, blue was heaped up. It is also the quickest way to find mistakes.
+
+### 4. Cross the water
+
+Wherever the road line lies in the water, there is a crossing.
+
+<div class="pair not-content">
+  <figure><Image src={bridge} alt="A concrete bridge with a road over a river" /><figcaption>Bridge: 3 m above the water</figcaption></figure>
+  <figure><Image src={ford} alt="A dirt track goes through shallow water" /><figcaption>Ford: 40 cm below the water</figcaption></figure>
+</div>
+
+- **Bridge.** Lift the road to 3 m above the water, with ramps within the slope limit. Walk from the water to both sides until the ground is close below the road. That is the span. Don't heap earth up there.
+- **Ford.** Lower the road to 40 cm below the water. The step that moves the earth then builds the shallow by itself.
+
+<Aside type="caution" title="Don't build a dam">
+A road that is heaped up through a river blocks it. After each change, walk along the river and check that the bed is below the water everywhere.
+</Aside>
+
+## What it takes
+
+The demo works on 1.6 × 1.6 km with a height every 2.5 m, which makes 411,000 heights. In our tests, one run took about 0.6 to 1.7 seconds in Node on a small cloud server with other jobs beside it. We have not measured other computers. The demo shows the time for yours below the picture.
+
+It runs in a worker, so the picture doesn't freeze. While you drag a pin, only the newest position waits. For a finished map, run the generator once and save its heights.
+
+## Check it with numbers
+
+A picture from above hides a lot. We ran the generator on several lands, with bridges and with fords, and compared:
+
+| Check | How |
+|---|---|
+| Water never runs uphill | each level ≤ the one before |
+| Nothing blocks the river | bed below the water at every point |
+| Slope limit | steepest piece of the road |
+| Bend limit | smallest radius over five points |
+| Road lies on the ground | height of the ground under the middle of the road, except on bridges |
+
+## Limits
+
+- The demo has no waterfalls. Steep water only turns white.
+- The road may cross itself when a pin forces it to. There are no junctions or underpasses.
+- On a steep stream, two fords close together can want different heights, and one of them then blocks the water. The check above finds it. Take bridges there.
+- If the slope limit is too low for the climb, you get a high bank or a deep cut. The line below the demo tells you.
+- With a height every 2.5 m, narrow streams get angular banks. The game uses finer pieces of ground along narrow rivers.
+
+## Use it with a coding agent
+
+The [skill](/threejs-game-guides/skills/threejs-rivers-and-roads.zip) holds these rules and the demo's source files. For Claude Code, unzip it into `~/.claude/skills/`. In the Claude app, upload the zip where you manage skills. Then ask for a river or a road in your own terrain.
+
+## Sources
+
+- A. D. Howard and T. R. Knutson, [Sufficient conditions for river meandering: a simulation approach](https://doi.org/10.1029/WR020i011p01659), Water Resources Research, 1984: how bends grow.
+
+The code of this guide is under the [MIT license](https://github.com/Borcioo/threejs-game-guides/blob/main/LICENSE). Made by Borcioo with Claude.

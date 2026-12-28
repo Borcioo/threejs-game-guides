@@ -4,16 +4,18 @@ import { Image } from "astro:assets";
 
 interface Props {
   /** A key of `DEMOS` below. */
-  name: "sea" | "clouds";
+  name: "sea" | "clouds" | "laying";
   poster: ImageMetadata;
   /** What one sees, for people who can't see it. */
   label: string;
   loading: string;
+  /** What dragging does. */
+  hint?: string;
 }
-const { name, poster, label, loading } = Astro.props;
+const { name, poster, label, loading, hint = "drag to look around" } = Astro.props;
 ---
 
-<game-demo class="not-content" data-name={name} data-loading={loading}>
+<game-demo class="not-content" data-name={name} data-loading={loading} data-hint={hint}>
   <div class="stage">
     <canvas aria-label={label}></canvas>
     <Image src={poster} alt="" loading="eager" />
@@ -21,6 +23,7 @@ const { name, poster, label, loading } = Astro.props;
     <p class="note" role="status"></p>
   </div>
   <div class="controls" hidden><slot /></div>
+  <p class="status" role="status" hidden></p>
 </game-demo>
 
 <script>
@@ -30,7 +33,7 @@ const { name, poster, label, loading } = Astro.props;
     set(name: string, value: string | boolean): void;
   }
   /** Loaded when somebody starts them, so that a page costs nothing before. */
-  const DEMOS: Record<string, (canvas: HTMLCanvasElement, options: { forceWebGL: boolean }) => Promise<Demo>> = {
+  const DEMOS: Record<string, (canvas: HTMLCanvasElement, options: { forceWebGL: boolean; onStatus(text: string): void }) => Promise<Demo>> = {
     async sea(canvas, options) {
       const { startSea } = await import("../demos/sea/scene.js");
       const sea = await startSea(canvas, options);
@@ -46,6 +49,10 @@ const { name, poster, label, loading } = Astro.props;
       const { startClouds } = await import("../demos/clouds/scene.js");
       return startClouds(canvas, options);
     },
+    async laying(canvas, options) {
+      const { startLaying } = await import("../demos/laying/scene.js");
+      return startLaying(canvas, options);
+    },
   };
 
   class GameDemo extends HTMLElement {
@@ -54,17 +61,31 @@ const { name, poster, label, loading } = Astro.props;
       const start = this.querySelector<HTMLButtonElement>(".start")!;
       const note = this.querySelector<HTMLElement>(".note")!;
       const controls = this.querySelector<HTMLElement>(".controls")!;
+      const status = this.querySelector<HTMLElement>(".status")!;
+      const onStatus = (text: string) => {
+        status.hidden = false;
+        status.textContent = text;
+      };
+      for (const range of this.querySelectorAll<HTMLInputElement>("input[type=range]")) {
+        const value = range.insertAdjacentElement("afterend", document.createElement("output"))!;
+        const tell = () => (value.textContent = range.value + (range.dataset.unit ?? ""));
+        range.addEventListener("input", tell);
+        tell();
+      }
       start.addEventListener("click", async () => {
         start.hidden = true;
         note.textContent = this.dataset.loading!;
         try {
-          const demo = await DEMOS[this.dataset.name!]!(canvas, { forceWebGL: new URLSearchParams(location.search).has("webgl") });
+          const demo = await DEMOS[this.dataset.name!]!(canvas, { forceWebGL: new URLSearchParams(location.search).has("webgl"), onStatus });
           this.classList.add("running");
           controls.hidden = false;
-          note.textContent = `${demo.isWebGPU ? "WebGPU" : "WebGL 2"} · drag to look around`;
+          note.textContent = `${demo.isWebGPU ? "WebGPU" : "WebGL 2"} · ${this.dataset.hint}`;
           controls.addEventListener("change", ({ target }) => {
             const { name, type, value, checked } = target as HTMLInputElement;
             demo.set(name, type === "checkbox" ? checked : value);
+          });
+          controls.addEventListener("click", ({ target }) => {
+            if (target instanceof HTMLButtonElement) demo.set(target.name, true);
           });
           // Nobody pays for a demo that has scrolled out of sight.
           new IntersectionObserver(([entry]) => demo.pause(!entry!.isIntersecting)).observe(canvas);
@@ -91,4 +112,9 @@ const { name, poster, label, loading } = Astro.props;
   .controls { display: flex; flex-wrap: wrap; gap: 0.5rem 1.25rem; padding-top: 0.75rem; font-size: 0.875rem; }
   .controls :global(label) { display: flex; align-items: center; gap: 0.4rem; }
   .controls :global(select) { padding: 0.2rem 0.4rem; border: 1px solid var(--sl-color-gray-5); border-radius: 0.25rem; background: var(--sl-color-bg); color: var(--sl-color-text); font: inherit; }
+  .controls :global(button) { padding: 0.2rem 0.7rem; border: 1px solid var(--sl-color-gray-5); border-radius: 0.25rem; background: var(--sl-color-bg); color: var(--sl-color-text); font: inherit; cursor: pointer; }
+  .controls :global(input[type="range"]) { width: 7rem; accent-color: var(--sl-color-accent); }
+  .controls :global(output) { min-width: 2.6rem; font-variant-numeric: tabular-nums; }
+  .status { margin: 0.6rem 0 0; min-height: 3.2em; font-size: 0.8rem; color: var(--sl-color-gray-3); font-variant-numeric: tabular-nums; }
+  .status[hidden] { display: none; }
 </style>
