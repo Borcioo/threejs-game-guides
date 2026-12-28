@@ -4,7 +4,7 @@ import { Image } from "astro:assets";
 
 interface Props {
   /** A key of `DEMOS` below. */
-  name: "sea" | "clouds";
+  name: "sea" | "clouds" | "depth";
   poster: ImageMetadata;
   /** What one sees, for people who can't see it. */
   label: string;
@@ -46,6 +46,10 @@ const { name, poster, label, loading } = Astro.props;
       const { startClouds } = await import("../demos/clouds/scene.js");
       return startClouds(canvas, options);
     },
+    async depth(canvas, options) {
+      const { startDepth } = await import("../demos/depth/scene.js");
+      return startDepth(canvas, options);
+    },
   };
 
   class GameDemo extends HTMLElement {
@@ -62,7 +66,8 @@ const { name, poster, label, loading } = Astro.props;
           this.classList.add("running");
           controls.hidden = false;
           note.textContent = `${demo.isWebGPU ? "WebGPU" : "WebGL 2"} · drag to look around`;
-          controls.addEventListener("change", ({ target }) => {
+          // `input` and not `change`, so that sliders work while they are dragged.
+          controls.addEventListener("input", ({ target }) => {
             const { name, type, value, checked } = target as HTMLInputElement;
             demo.set(name, type === "checkbox" ? checked : value);
           });
