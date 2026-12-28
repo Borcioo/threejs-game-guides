@@ -1,0 +1,20 @@
+{
+  "name": "threejs-game-guides",
+  "type": "module",
+  "version": "1.0.0",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "predev": "node scripts/pack-skills.mjs",
+    "dev": "astro dev",
+    "prebuild": "node scripts/pack-skills.mjs",
+    "build": "astro build",
+    "preview": "astro preview"
+  },
+  "dependencies": {
+    "@astrojs/starlight": "^0.43.4",
+    "astro": "^7.5.3",
+    "sharp": "^0.35.6",
+    "three": "^0.188.0"
+  }
+}

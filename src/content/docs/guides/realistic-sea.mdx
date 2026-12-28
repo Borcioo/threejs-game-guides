@@ -1,0 +1,279 @@
+---
+title: A realistic sea in three.js
+description: Waves, surf, foam, depth color and wet sand in one transparent draw call, on WebGPU and WebGL 2, without compute shaders or extra render passes.
+sidebar:
+  label: A realistic sea
+---
+import { Image } from "astro:assets";
+import { Aside, LinkButton } from "@astrojs/starlight/components";
+import SeaDemo from "../../../components/SeaDemo.astro";
+import before from "../../../assets/sea/before.jpg";
+import after from "../../../assets/sea/after.jpg";
+import beach from "../../../assets/sea/beach.jpg";
+import open from "../../../assets/sea/open.jpg";
+import sunset from "../../../assets/sea/sunset.jpg";
+
+This sea is one transparent mesh and one material. There is no compute shader, no copy of the screen and no second render of the scene. The waves are baked once into a small texture when the page loads. The rest is about reading that texture well and telling the water where the shore is.
+
+<SeaDemo />
+
+The demo is a simplified version of the sea in a desert racing game that runs in the browser. These two pictures are from the game itself:
+
+<div class="pair not-content">
+  <figure><Image src={before} alt="The old sea: evenly spaced ripples and loose strips of foam" /><figcaption>Before: scrolling ripples, foam in strips</figcaption></figure>
+  <figure><Image src={after} alt="The new sea: waves break in long lines along the beach and the water turns from sand to turquoise to blue" /><figcaption>After: what this guide builds</figcaption></figure>
+</div>
+
+You should know three.js materials and a little TSL. The code runs on three.js r188.
+
+<LinkButton href="https://github.com/Borcioo/threejs-game-guides/tree/main/src/demos/sea" icon="github">Demo source</LinkButton>
+<LinkButton href="/threejs-game-guides/skills/threejs-realistic-sea.zip" variant="secondary" icon="download">Skill for Claude</LinkButton>
+
+## What is baked and what runs every frame
+
+| Texture | Size | Holds |
+|---|---|---|
+| Waves | 128 × 128, 64 frames, RGBA8 | slope x, slope z, height, how close a crest is to breaking |
+| Foam | 512 × 512, RGBA8 | foam rank, bubbles, lines of light for the bottom |
+| Coast | one texel per 5 m, RGBA16F | depth, distance to the shore, direction out to sea |
+
+Waves and foam take about 1.5 seconds of JavaScript in a worker, while the rest of the scene loads. The coast is baked from your terrain. If your terrain never changes, you can do that offline.
+
+Every frame, the vertex shader lifts the mesh and the fragment shader adds up slopes, foam and color.
+
+## 1. Bake one square of real waves
+
+Scrolling normal maps look wrong because the whole pattern moves at one speed. In deep water, long waves travel faster than short ones:
+
+```txt
+ω² = g · k
+```
+
+So we sum about 4,000 waves of random direction and phase with an inverse FFT, once per frame of a 64-frame loop. Most of them run within 45° of the wind. To make the loop close, round the number of turns each wave makes:
+
+```js title="waves.js"
+// n = how many of these waves fit into the square
+const turns = Math.round(LOOP * Math.sqrt((9.81 * n) / (2 * Math.PI)));
+const angle = phase - (2 * Math.PI * turns * frame) / FRAMES;
+```
+
+Two details make the result look like water and not like noise:
+
+- **Sharp crests.** Water moves in circles, which pulls it together at the crests. Compute that sideways push with two more FFTs, then look up which point ended up at each texel.
+- **Breaking crests.** The Jacobian of that push says how tightly the surface is squeezed. Store it in alpha. It tells you where whitecaps belong.
+
+### One texture, every wavelength
+
+If you lay the square `s` times larger, the same physics holds as long as it plays `√s` times slower. So one texture serves as swell, wind waves and ripples:
+
+```js title="material.js"
+const LAYERS = [
+  { side: 173, slope: 0.048, turn: 0.12 },
+  { side: 39, slope: 0.1, turn: -0.38 },
+  { side: 8.7, slope: 0.13, turn: 0.55 },
+];
+const now = fract(time.div(LOOP * Math.sqrt(side))).mul(FRAMES);
+```
+
+Turn each layer by its own angle, so that the three grids never line up.
+
+### Blend frames without pulsing
+
+Each layer mixes two frames of the loop. Half way between them the slopes partly cancel, by about 5%, and the whole sea seems to breathe. Give the loss back:
+
+```js
+const gain = blend.mul(blend.oneMinus()).mul(0.22).add(1);
+```
+
+## 2. Break up the repeat
+
+From the shore the tiling is invisible. From the air, a 173 m square repeats dozens of times and the eye finds it at once. Bending the texture coordinates hides the grid, but it also bends the waves into swirls.
+
+Instead, cut the sea into irregular patches with low-frequency noise. Each patch reads another part of the same square, and neighbors cross-fade:
+
+```js title="material.js"
+const patch = noise(at.div(side * 1.7)).mul(7);
+const id = floor(patch);
+const next = smoothstep(0.3, 0.7, fract(patch));
+const shifted = (n) => uv.add(fract(n.mul(vec2(0.7549, 0.5698))));
+
+const mixed = mix(waveAt(shifted(id)), waveAt(shifted(id.add(1))), next).sub(0.5);
+// Two unrelated waves partly cancel when blended. Restore their energy.
+const energy = next.mul(next).add(next.oneMinus().mul(next.oneMinus())).sqrt();
+const wave = mixed.div(energy).add(0.5);
+```
+
+In the demo, choose *Straight down* and *Slopes*, then switch **Break up the repeat** off and on. We measured the strongest echo of the pattern in that view: 0.38 with plain tiles, 0.16 with patches, where 1 is a perfect copy. It is weaker, not gone.
+
+The smallest layer stays tiled. It has faded out before you are high enough to see its squares.
+
+<Image src={open} alt="Open sea from 200 m: the glitter of the sun shows no repeating pattern" />
+
+## 3. Turn lost detail into roughness
+
+Far away, many waves fit into one pixel. Mipmaps average their slopes to flat, so distant water becomes a perfect mirror, which is wrong. Without mipmaps it flickers instead.
+
+Work out how much of each layer a pixel can still resolve. Whatever it can't, add to the roughness:
+
+```js title="material.js"
+// pixel = meters of water under this pixel
+const seen = clamp(log(float((0.4 * side) / 4).div(pixel)).div(Math.log(36 / 4)), 0, 1);
+variance.addAssign(strength.mul(slope).pow(2).mul(seen.oneMinus()));
+// …
+material.roughnessNode = variance.mul(0.6).add(0.0006).sqrt().sqrt();
+```
+
+This one step gives the wide, soft path of the sun toward the horizon and the sharp glitter up close. It also saves work, because a layer with `seen = 0` is never read.
+
+<Aside type="caution">
+Fade each layer's slopes to zero as `seen` approaches zero. If you only skip the read, a line shows on the water where the layer ends.
+</Aside>
+
+## 4. Tell the water where the shore is
+
+Good surf depends on one number: the distance to the shoreline. The depth alone won't do, because waves would then follow every dent in the seabed.
+
+Bake a signed distance field from your terrain heights:
+
+1. In cells next to the waterline, step down the slope to the point where the ground meets the water.
+2. Let every other cell take over the nearest such point from its neighbors, sweeping the grid down and up twice.
+3. Far from the coast, fade to a blurred copy. Long waves don't follow every small bay.
+4. Store the gradient too. It is the direction out to sea.
+
+Choose *Distance to the shore* in the demo to see it. Each band is 20 m wide.
+
+## 5. Roll waves up the beach
+
+A wave front is a line of equal distance to the shore. The logarithm crowds the crests together as they come in:
+
+```js title="material.js"
+const clock = time.div(8.5).add(noise(at.div(85)).mul(1.1));
+const phase = log(distance.mul(0.022).add(1)).mul(4).add(clock);
+const p = fract(phase);                                // 0 right behind a crest
+const profile = max(exp(p.mul(-5.5)), smoothstep(0.87, 1, p)); // long back, steep front
+const height = min(profile.mul(0.62), depth.mul(0.55));  // no higher than the water can carry
+```
+
+What keeps it from looking like rings around the island:
+
+- **The noise in `clock`** makes a front arrive earlier in one place than in another.
+- **Each wave gets a number**, `floor(phase + 0.13)`. Use it to look up noise that decides where along the coast this wave exists at all. The offset matters: without it the number changes at the crest, and the crest gets a step.
+- **Exposure.** Beaches that face the wind get the full surf, sheltered ones very little. The game sets this by the kind of shore: beach, rocks, cliff or harbor.
+
+Close to the waterline, add a small swash: the whole sheet rises quickly and sinks slowly, once per wave. The water then runs up the sand by itself.
+
+<Image src={beach} alt="A beach at eye level: thin foam lies on the shallow water and the damp sand shines" />
+
+## 6. Cut foam out of a net
+
+Foam looks cheap when a texture is multiplied by a mask, because it only gets more or less transparent. Real foam breaks into threads and holes.
+
+Bake a net from three sizes of Worley noise. Then replace every texel by its **rank**: the darkest becomes 0, the brightest 1, evenly spread. Now a coverage of 30% really covers 30% of the water:
+
+```js title="material.js"
+const thick = clamp(rank.sub(coverage.oneMinus()).div(0.42), 0, 1);
+const net = thick.mul(float(2).sub(thick));
+```
+
+As coverage falls, the threads get thinner and the holes grow. The coverage is the maximum of several simple terms:
+
+| Where | How |
+|---|---|
+| Breaking front | the last 10% of `phase`, within 46 m of the shore |
+| Trail behind it | `exp(-2.6 · phase)` |
+| Wash and rim | the last 9 m, and depth under 7 cm |
+| Whitecaps | the alpha of the wave texture, only in strong gusts |
+
+Where a pixel is wider than the threads, use the average coverage instead of the pattern.
+
+## 7. Color by depth, with one alpha
+
+Water absorbs red much faster than green and blue. That alone turns the shallows turquoise:
+
+```js title="material.js"
+const ABSORB = vec3(0.36, 0.1, 0.07); // per meter
+const left = exp(path.mul(ABSORB).negate());
+```
+
+`path` is the way down and up again. Take the angle of the refracted ray into account, so that shallow views look through more water.
+
+Alpha blending has one alpha, but here every color needs its own. A screen copy would solve it and cost a pass. The trick is to let the real bottom through by the share of **red**, and paint the remaining green and blue on top, as if the bottom were sand:
+
+```js title="material.js"
+const through = left.x.mul(mirror.oneMinus()).mul(foam.oneMinus());
+material.opacityNode = through.oneMinus();
+
+const rest = SAND.mul(left.sub(left.x));
+material.colorNode = water.add(rest).div(left.x.oneMinus().max(0.05));
+```
+
+Rocks and wheels under water still show, because they really are behind the sheet. The guess only fails where the bottom is not sand-colored, and even there it is hard to notice.
+
+Then add what makes it feel wet:
+
+- **Lines of light on the bottom.** Multiply two copies of a Worley pattern that drift apart, from 15 cm to 9 m of depth.
+- **Light through crests.** Tint a crest green when it stands between the eye and the sun.
+- **Stirred sand.** Mix a little brown into the breaker zone.
+
+## 8. Wet the sand
+
+This belongs to the terrain material and costs almost nothing. Just above the waterline, sand gets darker. In the last few centimeters it also gets smooth, and it catches the sun:
+
+```js title="scene.js"
+const above = positionWorld.y.add(noise(at.div(6.5)).mul(0.2));
+const wet = smoothstep(1.05, 0.35, above);
+sand.colorNode = dry.mul(mix(vec3(1), vec3(0.52, 0.465, 0.4), wet));
+sand.roughnessNode = mix(0.95, 0.38, smoothstep(0.42, 0.22, above));
+```
+
+<Image src={sunset} alt="Sunset: the low sun glows on the wet strip of sand beside the water" />
+
+## 9. One sheet to the horizon
+
+The mesh is a grid of 16 × 16 cells, drawn many times in one instanced call. A quadtree picks the tiles each frame: 1 m cells near the camera, 2 km cells at the horizon.
+
+Before a tile hands over to a coarser one, slide every second vertex onto its neighbor. The two grids then match, and there are no cracks and no popping:
+
+```js title="material.js"
+const morph = smoothstep(range.mul(0.72), range.mul(0.98), distanceToEye);
+flat.subAssign(mod(corner, 2).mul(cell).mul(morph));
+```
+
+Only the longest layer, the surf and the swash move vertices, and only within 800 m. All other waves live in the normal.
+
+## What it costs
+
+In the game, at 4K on a desktop graphics card, the new sea added up to about 1 ms to a frame of some 6 ms, compared with the simpler sea before it. Single runs differed by about as much, so treat it as an upper estimate. The cost on the CPU was too small to measure. Phones are not measured yet.
+
+What keeps it cheap: layers, surf and foam are only read where they can be seen, and each of those checks sits in an `If`.
+
+## Traps
+
+- **Textures inside an `If` need `.grad()`.** Take `dFdx` and `dFdy` once, outside, and pass them in. Otherwise you get seams or a shader that doesn't compile.
+- **The view ray is `positionWorld - cameraPosition`.** `positionWorldDirection` in three.js is something else.
+- **Normals that face away from the camera** give black or sparkling pixels at flat angles. Bend them back toward the eye.
+- **See-through water swallows the sun**, because alpha also fades the highlight. Raise the opacity where the reflection hits the sun.
+- **Pits inland fill with sea** if you only compare heights. Use the distance field, and treat everything far behind the shoreline as high ground.
+- **Large worlds that move their origin**: compute every pattern from map coordinates, not from the shifted world position, or the waves jump.
+- **Half floats for the coast texture.** Full floats can't be filtered on every device.
+
+## Limits
+
+- The waves always look like the same wind. Another strength is easy to scale, another character needs another bake.
+- Crests don't curl over. The mesh only moves up and down.
+- The water reflects the sky, not the scenery. Add screen-space reflections if you need boats mirrored in a calm harbor.
+
+## Use it with a coding agent
+
+The [skill](/threejs-game-guides/skills/threejs-realistic-sea.zip) holds these rules and the demo's source files. For Claude Code, unzip it into `~/.claude/skills/`. In the Claude app, upload the zip where you manage skills. Then ask for a sea in your own project.
+
+## Sources
+
+No code was taken from these, but they shaped the result:
+
+- Petr Sikachev, [Creating a virtual wave](https://habr.com/en/companies/vk/articles/169257/): surf from a distance field, foam and wet sand in Skyforge.
+- Barthélemy Paleologue, [Ocean simulation with FFT and WebGPU](https://barthpaleologue.github.io/Blog/posts/ocean-simulation-webgpu): the spectrum, the FFT and choppy waves. Code under MIT.
+- Noniv, [web-ocean](https://github.com/noniv/web-ocean): an ocean on bare WebGPU with a morphing quadtree. MIT.
+- `WaterMesh` and `Water2Mesh` in the [three.js](https://github.com/mrdoob/three.js) examples. MIT.
+
+The code of this guide is under the [MIT license](https://github.com/Borcioo/threejs-game-guides/blob/main/LICENSE). Made by Borcioo with Claude.

@@ -1,0 +1,6 @@
+:root { --sl-content-width: 52rem; --sl-color-accent: #0f7f8c; --sl-color-accent-high: #a8e6ea; --sl-color-accent-low: #063b42; }
+:root[data-theme="light"] { --sl-color-accent: #0b6f7b; --sl-color-accent-high: #084a53; --sl-color-accent-low: #c9eff2; }
+.pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); gap: 1rem; }
+.pair figure { margin: 0; }
+.pair img { width: 100%; height: auto; }
+.pair figcaption { font-size: var(--sl-text-sm); color: var(--sl-color-gray-3); }
