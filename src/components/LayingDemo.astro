@@ -1,0 +1,16 @@
+---
+import poster from "../assets/laying/demo.jpg";
+import Demo from "./Demo.astro";
+---
+
+<Demo name="laying" poster={poster} label="Live demo: a block of desert land with a river and a road. Drag the blue and orange pins to lay them anew." loading="Laying the river and the road…" hint="drag the pins, or the land to look around">
+  <label>View <select name="view"><option value="block">Whole land</option><option value="bends">Bends of the river</option><option value="crossing">Crossing</option><option value="top">Straight down</option></select></label>
+  <label>Show <select name="show"><option value="result">The result</option><option value="changes">Dug and heaped</option><option value="lines">Lines on the bare land</option></select></label>
+  <label>Crossing <select name="crossing"><option value="bridge">Road with bridges</option><option value="ford">Track with fords</option></select></label>
+  <label>Winding <input type="range" name="winding" min="1" max="2" step="0.05" value="1.6" data-unit="" /></label>
+  <label>Steepest road <input type="range" name="slope" min="5" max="16" step="1" value="10" data-unit="%" /></label>
+  <label>Tightest bend <input type="range" name="bend" min="14" max="70" step="2" value="26" data-unit=" m" /></label>
+  <button type="button" name="newBends">Other bends</button>
+  <button type="button" name="newLand">Other land</button>
+  <label><input type="checkbox" name="pins" checked /> Pins</label>
+</Demo>

@@ -5,6 +5,7 @@ import { crc32 } from "node:zlib";
 /** Skill, and the demo whose files it carries as `reference/`. */
 const REFERENCES = {
   "threejs-clouds-and-haze": "src/demos/clouds",
+  "threejs-rivers-and-roads": "src/demos/laying",
   "threejs-realistic-sea": "src/demos/sea",
   "threejs-texture-depth": "src/demos/depth",
 };
