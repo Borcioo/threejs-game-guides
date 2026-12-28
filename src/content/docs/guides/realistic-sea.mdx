@@ -1,6 +1,6 @@
 ---
 title: A realistic sea in three.js
-description: Waves, surf, foam, depth color and wet sand in one transparent draw call, on WebGPU and WebGL 2, without compute shaders or extra render passes.
+description: Waves in any wind, crests that curl over, foam, depth color, reflections and wet sand in one transparent draw call, on WebGPU and WebGL 2.
 sidebar:
   label: A realistic sea
 ---
@@ -12,8 +12,14 @@ import after from "../../../assets/sea/after.jpg";
 import beach from "../../../assets/sea/beach.jpg";
 import open from "../../../assets/sea/open.jpg";
 import sunset from "../../../assets/sea/sunset.jpg";
+import calm from "../../../assets/sea/calm.jpg";
+import storm from "../../../assets/sea/storm.jpg";
+import crest from "../../../assets/sea/crest.jpg";
+import profile from "../../../assets/sea/crest.svg";
+import mirrorOff from "../../../assets/sea/mirror-off.jpg";
+import mirrorOn from "../../../assets/sea/mirror-on.jpg";
 
-This sea is one transparent mesh and one material. There is no compute shader, no copy of the screen and no second render of the scene. The waves are baked once into a small texture when the page loads. The rest is about reading that texture well and telling the water where the shore is.
+This sea is one transparent mesh and one material. There is no compute shader and no second render of the scene. The waves are baked into a small texture when the page loads, and again when the wind changes. Only the reflections need a copy of the screen, and you can leave them out. The rest is about reading that texture well and telling the water where the shore is.
 
 <SeaDemo />
 
@@ -37,7 +43,7 @@ You should know three.js materials and a little TSL. The code runs on three.js r
 | Foam | 512 × 512, RGBA8 | foam rank, bubbles, lines of light for the bottom |
 | Coast | one texel per 5 m, RGBA16F | depth, distance to the shore, direction out to sea |
 
-Waves and foam take about 1.5 seconds of JavaScript in a worker, while the rest of the scene loads. The coast is baked from your terrain. If your terrain never changes, you can do that offline.
+Waves and foam take about 1.5 seconds of JavaScript in a worker, while the rest of the scene loads. Another wind takes about 0.6 seconds more, also in the worker. The coast is baked from your terrain. If your terrain never changes, you can do that offline.
 
 Every frame, the vertex shader lifts the mesh and the fragment shader adds up slopes, foam and color.
 
@@ -67,15 +73,12 @@ Two details make the result look like water and not like noise:
 If you lay the square `s` times larger, the same physics holds as long as it plays `√s` times slower. So one texture serves as swell, wind waves and ripples:
 
 ```js title="material.js"
-const LAYERS = [
-  { side: 173, slope: 0.048, turn: 0.12 },
-  { side: 39, slope: 0.1, turn: -0.38 },
-  { side: 8.7, slope: 0.13, turn: 0.55 },
-];
-const now = fract(time.div(LOOP * Math.sqrt(side))).mul(FRAMES);
+// side of the square in meters, slope
+const layers = [[173, 0.048], [39, 0.1], [8.7, 0.13]];
+const now = fract(time.div(side.sqrt().mul(LOOP))).mul(FRAMES);
 ```
 
-Turn each layer by its own angle, so that the three grids never line up.
+Choose sides that don't divide into each other, so that the three grids never line up.
 
 ### Blend frames without pulsing
 
@@ -103,7 +106,7 @@ const energy = next.mul(next).add(next.oneMinus().mul(next.oneMinus())).sqrt();
 const wave = mixed.div(energy).add(0.5);
 ```
 
-In the demo, choose *Straight down* and *Slopes*, then switch **Break up the repeat** off and on. We measured the strongest echo of the pattern in that view: 0.38 with plain tiles, 0.16 with patches, where 1 is a perfect copy. It is weaker, not gone.
+In the demo, choose *Straight down* and *Slopes*, then switch **Break up the repeat** off and on. We measured the strongest echo of the pattern in that view: 0.76 with plain tiles, 0.17 with patches, where 1 is a perfect copy. It is weaker, not gone.
 
 The smallest layer stays tiled. It has faded out before you are high enough to see its squares.
 
@@ -150,14 +153,14 @@ A wave front is a line of equal distance to the shore. The logarithm crowds the 
 const clock = time.div(8.5).add(noise(at.div(85)).mul(1.1));
 const phase = log(distance.mul(0.022).add(1)).mul(4).add(clock);
 const p = fract(phase);                                // 0 right behind a crest
-const profile = max(exp(p.mul(-5.5)), smoothstep(0.87, 1, p)); // long back, steep front
+const profile = max(exp(p.mul(-5.5)), smoothstep(0.82, 1, p)); // long back, steep front
 const height = min(profile.mul(0.62), depth.mul(0.55));  // no higher than the water can carry
 ```
 
 What keeps it from looking like rings around the island:
 
 - **The noise in `clock`** makes a front arrive earlier in one place than in another.
-- **Each wave gets a number**, `floor(phase + 0.13)`. Use it to look up noise that decides where along the coast this wave exists at all. The offset matters: without it the number changes at the crest, and the crest gets a step.
+- **Each wave gets a number**, `floor(phase + 0.18)`. Use it to look up noise that decides where along the coast this wave exists at all. The offset matters: without it the number changes at the crest, and the crest gets a step.
 - **Exposure.** Beaches that face the wind get the full surf, sheltered ones very little. The game sets this by the kind of shore: beach, rocks, cliff or harbor.
 
 Close to the waterline, add a small swash: the whole sheet rises quickly and sinks slowly, once per wave. The water then runs up the sand by itself.
@@ -228,22 +231,116 @@ sand.roughnessNode = mix(0.95, 0.38, smoothstep(0.42, 0.22, above));
 
 <Image src={sunset} alt="Sunset: the low sun glows on the wet strip of sand beside the water" />
 
-## 9. One sheet to the horizon
+## 9. One wind for everything
 
-The mesh is a grid of 16 × 16 cells, drawn many times in one instanced call. A quadtree picks the tiles each frame: 1 m cells near the camera, 2 km cells at the horizon.
+A sea with its own wind looks wrong as soon as there is a flag or a dust cloud next to it. Keep one direction, the way the wind blows **to**, in one uniform. Waves, gusts, surf and the flag on the jetty all read it. Turn *Blows toward* in the demo and watch the flag.
+
+A stronger wind is more than higher waves. In a storm the crests are short and run across each other. The calm sea after it has long, smooth waves that all run the same way. That is a different spectrum, so it needs another bake:
+
+```js title="winds.js"
+storm: {
+  // how fast short waves get lower, how closely all keep to the wind, how sharp crests are
+  character: { falls: 2.15, aligned: 0.8, sharp: 1.2 }, // baked
+  layers: [[270, 0.082], [52, 0.125], [10.1, 0.16]],    // uniforms from here on
+  surf: { height: 1.5, runUp: 0.5, reach: 1.9, more: 0.25 },
+},
+```
+
+The worker bakes the new square while the old sea keeps running. Then swap the texture data and the uniforms in the same frame. The shader never changes, so nothing has to compile.
+
+<div class="pair not-content">
+  <figure><Image src={calm} alt="A calm sea: low, smooth waves and a narrow path of sunlight" /><figcaption>Calm</figcaption></figure>
+  <figure><Image src={storm} alt="A storm: many lines of surf and white crests out to the horizon" /><figcaption>Storm</figcaption></figure>
+</div>
+
+### Waves turn toward the shore
+
+Shallow water slows waves down, so they swing around until they run at the beach. Without that, the open sea slides sideways past the surf, and you notice it most in a storm. Mix the wind with the direction to the shore: from 600 m on for the longest waves, from 300 m on for the middle ones. The smallest barely feel the bottom.
+
+Don't turn the texture little by little, because that tears the pattern. The patches from step 2 help here: each one gets a single direction out of 24, close to the one you want, and neighbors cross-fade.
+
+```js title="material.js"
+const wanted = atan(way.x, way.y).mul(24 / (2 * Math.PI));
+const patch = wanted.add(noise(at.div(side.mul(1.7))).sub(0.5).mul(3.5));
+```
+
+Behind the island, where the wind blows out to sea, waves are lower because they had no room to grow.
+
+## 10. Let the crests curl over
+
+A height field can't hang over. So vertices near the beach also move sideways, toward the shore, by up to 1.65 times the height of the wave.
+
+The shape of that throw decides everything. Our first version threw the very top the farthest. It looked fine in pictures from the front and like a razor blade from the side. Let the throw reach its full length **before** the top is reached. The top then only rises, and the lip gets round and thick:
+
+```js title="material.js"
+const front = clamp(p.sub(0.82).div(0.18), 0, 1);  // 0 at the foot, 1 at the top
+const height = smoothstep(0, 1, front).pow(1.2);
+const thrown = smoothstep(0.3, 0.8, front);        // complete at 80% of the way
+```
+
+<Image src={profile} alt="Two cross sections of a crest. Left: a thin blade sticks out. Right: a thick, rounded lip hangs over." />
+
+Three more things have to follow the moved mesh:
+
+- **Patterns.** Pass the sideways move on as a varying and read all textures at `positionWorld.xz - aside`. Otherwise foam and waves slide off the crest.
+- **The normal.** Under the lip it has to look down. The slope of the throw gives you that: `vec3(-slope.x, 1 - fold, -slope.y)`, where `fold` is how fast the throw grows per meter. Above 1, the surface has turned over.
+- **The mesh.** It needs at least two cells for the smallest shape. Use fine cells near the camera, and fade the curl out between 62 and 84 m, where they end.
+
+Then hide what is still too clean: lumps of white water on the crest, a frayed lip, and heaps of foam where the front meets the flat water.
+
+<Image src={crest} alt="From the game: a breaking wave with a thick, foaming lip runs diagonally through turquoise water" />
+
+<Aside type="tip">
+Draw the cross section of a crest as a line while you tune it. Pictures from the front hide a bad shape.
+</Aside>
+
+## 11. Reflect the scenery
+
+The sky comes from the environment map. For a jetty, a boat or a hut, use the picture you already have: the previous frame.
+
+1. After drawing the scene, copy it at half size. Put the color into RGB and the distance from the camera into alpha.
+2. In the water, follow the reflected ray across that copy. Do it with the camera matrix **of that frame**, so that standing things reflect exactly where they are.
+3. Where the ray gets behind something, halve the step a few times and take the color.
+4. Where it finds nothing, keep the sky. Fade out near the edges of the screen, because nobody knows what is beyond them.
+
+```js title="mirror.js"
+const start = lastViewProjection.mul(vec4(place, 1));
+const end = lastViewProjection.mul(vec4(way, 0)); // where the ray ends up, infinitely far away
+// A straight line on the screen from start to end. At a share s of it, the ray is this far away:
+const distance = start.w.div(s.oneMinus());
+```
+
+<div class="pair not-content">
+  <figure><Image src={mirrorOff} alt="A jetty with a hut and a boat. The water below shows only the sky." /><figcaption>Sky only</figcaption></figure>
+  <figure><Image src={mirrorOn} alt="The same jetty. Posts, boat, hut and flag are reflected in the water." /><figcaption>With the last frame</figcaption></figure>
+</div>
+
+The copy contains the water too, and waves that reflect waves of the last frame flicker. Ignore everything lower than the highest crest.
+
+The color you find is finished: lit, with haze. So put it on top in `outputNode`, and dim the environment map by the same share, or the hut shines through a layer of sky.
+
+In the demo, choose *Jetty* and *Calm*, then switch **Reflections** off and on.
+
+## 12. One sheet to the horizon
+
+The mesh is a grid of 16 × 16 cells, drawn many times in one instanced call. A quadtree picks the tiles each frame: 12.5 cm cells right before the camera, 2 km cells at the horizon.
 
 Before a tile hands over to a coarser one, slide every second vertex onto its neighbor. The two grids then match, and there are no cracks and no popping:
 
 ```js title="material.js"
-const morph = smoothstep(range.mul(0.72), range.mul(0.98), distanceToEye);
+const morph = smoothstep(range.mul(0.85), range.mul(0.98), distanceToEye);
 flat.subAssign(mod(corner, 2).mul(cell).mul(morph));
 ```
+
+If you make small tiles reach farther, as curling crests need, push the larger ones out as well. Otherwise a tile starts to morph while a finer one still touches it, and the sheet tears.
 
 Only the longest layer, the surf and the swash move vertices, and only within 800 m. All other waves live in the normal.
 
 ## What it costs
 
 In the game, at 4K on a desktop graphics card, the new sea added up to about 1 ms to a frame of some 6 ms, compared with the simpler sea before it. Single runs differed by about as much, so treat it as an upper estimate. The cost on the CPU was too small to measure. Phones are not measured yet.
+
+Reflections added up to about 0.7 ms at 4K. The cost of the curling crests was too small to tell from the noise. The demo takes more steps along the ray than the game, 40 instead of 22.
 
 What keeps it cheap: layers, surf and foam are only read where they can be seen, and each of those checks sits in an `If`.
 
@@ -255,13 +352,15 @@ What keeps it cheap: layers, surf and foam are only read where they can be seen,
 - **See-through water swallows the sun**, because alpha also fades the highlight. Raise the opacity where the reflection hits the sun.
 - **Pits inland fill with sea** if you only compare heights. Use the distance field, and treat everything far behind the shoreline as high ground.
 - **Large worlds that move their origin**: compute every pattern from map coordinates, not from the shifted world position, or the waves jump.
+- **What is first computed inside `envNode` stays there.** three.js works out the environment light in a scope of its own. If you compute the reflection there and use it again in `outputNode`, you read zeros. Compute it in `colorNode` and keep it in a `property()`.
 - **Half floats for the coast texture.** Full floats can't be filtered on every device.
 
 ## Limits
 
-- The waves always look like the same wind. Another strength is easy to scale, another character needs another bake.
-- Crests don't curl over. The mesh only moves up and down.
-- The water reflects the sky, not the scenery. Add screen-space reflections if you need boats mirrored in a calm harbor.
+- A crest leans over and has a thick lip, but it never closes into a tube, and no spray flies off.
+- Reflections only know what was on the screen. The underside of a jetty or a mountain behind you is missing. Very thin things, such as the edge of the jetty, break up into grain.
+- The wind changes in one step. For a storm that builds up slowly, bake in-between winds or cross-fade two textures.
+- The sea ends at the beach. For rivers and falling water, see [Rivers and roads](/threejs-game-guides/guides/rivers-and-roads/#falling-water).
 
 ## Use it with a coding agent
 

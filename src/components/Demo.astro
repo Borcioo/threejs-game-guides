@@ -42,6 +42,10 @@ const { name, poster, label, loading, hint = "drag to look around" } = Astro.pro
         time: sea.setTime,
         picture: (value: string) => sea.setPicture(Number(value)),
         patching: sea.setPatching,
+        wind: sea.setStrength,
+        direction: (value: string) => sea.setDirection(Number(value)),
+        curling: sea.setCurling,
+        reflections: sea.setReflections,
       } as Record<string, (value: any) => void>;
       return { isWebGPU: sea.isWebGPU, pause: sea.pause, set: (name, value) => set[name]?.(value) };
     },

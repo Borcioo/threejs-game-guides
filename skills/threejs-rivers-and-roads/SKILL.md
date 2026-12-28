@@ -52,6 +52,13 @@ Look at a picture and at the numbers after each step.
 - Earth: clamp the ground between a falling bank (0.55) and a rising cut (0.9).
 - No earth below a bridge or into the river, except for a ford.
 
+## Falling water (not in the reference code)
+
+- Pattern by the moment the water left the lip: `time - since`, with `since` as a vertex attribute. Never scroll a texture down.
+- Clear water in the river's color plus thin white threads. A white texture with holes looks like paint.
+- Three sheets of different speed, a few strips across for the view from the side, a dark wet sheet on the rock.
+- Look at it in sun, shade and at night, from 3 m and from the side.
+
 ## Check before you finish
 
 - Each water level is at most the one before it.
