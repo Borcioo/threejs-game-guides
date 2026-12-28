@@ -1,0 +1,227 @@
+---
+title: Clouds and haze in three.js
+description: Clouds with shape, their shadows on the ground, haze that thins with height and low morning clouds you can drive through, without volumetric raymarching.
+sidebar:
+  label: Clouds and haze
+---
+import { Image } from "astro:assets";
+import { Aside, LinkButton } from "@astrojs/starlight/components";
+import CloudsDemo from "../../../components/CloudsDemo.astro";
+import flat from "../../../assets/clouds/flat.jpg";
+import shaped from "../../../assets/clouds/shaped.jpg";
+import shadows from "../../../assets/clouds/shadows.jpg";
+import sunset from "../../../assets/clouds/sunset.jpg";
+import hazeBefore from "../../../assets/clouds/haze-before.jpg";
+import hazeAfter from "../../../assets/clouds/haze-after.jpg";
+import deckAbove from "../../../assets/clouds/deck-above.jpg";
+import deckInside from "../../../assets/clouds/deck-inside.jpg";
+
+These clouds are flat. There is no volume to march through, no 3D texture and no extra render pass. The high clouds are one layer of 2D noise that each pixel looks up three times. The low ones are a slab of fog, solved with a formula in a single step.
+
+<CloudsDemo />
+
+The demo is a simplified version of the sky in a desert racing game that runs in the browser. These two pictures are from the game itself:
+
+<div class="pair not-content">
+  <figure><Image src={flat} alt="The old clouds: large flat grey areas with smeared edges" /><figcaption>Before: flat undersides, smeared edges</figcaption></figure>
+  <figure><Image src={shaped} alt="The new clouds: bright rims, darker bellies and frayed edges" /><figcaption>After: the same clouds, still one flat layer</figcaption></figure>
+</div>
+
+You should know three.js materials and a little TSL. The code runs on three.js r188.
+
+<LinkButton href="https://github.com/Borcioo/threejs-game-guides/tree/main/src/demos/clouds" icon="github">Demo source</LinkButton>
+<LinkButton href="/threejs-game-guides/skills/threejs-clouds-and-haze.zip" variant="secondary" icon="download">Skill for Claude</LinkButton>
+
+## When this is the right choice
+
+Take this approach when the camera stays below the high clouds, as in a driving, walking or strategy game. If players fly through towering clouds, you need real volumes. [three-clouds-webgpu](https://github.com/johnfewell/three-clouds-webgpu) is one place to look; when we checked, it did not run on WebGL 2.
+
+## 1. Give the clouds a place over the land
+
+Many skies look up noise by direction alone. Those clouds follow the camera, and they can't throw a shadow because they aren't anywhere.
+
+Instead, put the layer at a real height, 1,600 m here, and find where the line of sight meets it:
+
+```js title="clouds.js"
+const placeAbove = (from, direction, higher = 0) =>
+  drift
+    .add(from.xz.div(CLOUDS_AT))
+    .add(direction.xz.div(direction.y.add(ROUND)).mul(float(1 + higher).sub(from.y.div(CLOUDS_AT))));
+```
+
+Places are measured in shares of the layer's height. `ROUND = 0.1` bends the layer down a little toward the horizon. With a perfect plane, the clouds there would crowd together into noise.
+
+The function takes any starting point. The sky calls it from the eye. In step 3, the ground calls it from itself.
+
+## 2. Get shape out of three looks
+
+Summed octaves of noise say how much cloud there is at a place. Call this number the **mass**. One look gives you a white stain. Three give it a body:
+
+| Look | Where | What it tells |
+|---|---|---|
+| Foot | on the layer | how much cloud is overhead |
+| Top | 14% higher, a little smaller | whether you see the side of the cloud |
+| Toward the sun | a short step from the foot | whether something thicker stands in the light |
+
+```js title="clouds.js"
+const deep = exp(max(0, foot.sub(EDGE.from)).mul(-5)).oneMinus();
+const side = clamp(top.sub(foot).mul(3), 0, 0.5);
+const lit = foot.sub(before).mul(RELIEF).add(side).add(0.75).sub(deep.mul(BELLY));
+```
+
+The cloud covers the sky where either the foot or the top does. Seen at an angle, the top sticks out past the foot, and the eye reads that as height.
+
+### Don't cut the thickness off
+
+It is tempting to run the mass through `smoothstep` first and use the result both for cover and for light. That was our mistake. Every place that covers the sky fully then has the same thickness, 1. The shading has nothing left to work with, and the middle of each cloud turns into a flat grey shape, as if cut from paper.
+
+Use `smoothstep` for the cover only. Light the cloud with the raw mass, and let `exp` bend it: it keeps getting darker with thickness and never reaches an end. Choose *Sky* in the demo and switch **Cut off the thickness** on to see the difference.
+
+### Fray the edges
+
+Smooth noise makes soft blobs. Subtract a finer noise with creases, `1 - |2n - 1|`, in three sizes, each turned by a different angle. Fade it out toward the horizon, where the clouds are too far away to show it.
+
+<Image src={sunset} alt="Sunset in the game: orange clouds with violet undersides over a range of mountains" />
+
+When the sun is low, it shines on the clouds from below. Add a little light then, and take the colors of lit and shaded parts from the time of day.
+
+## 3. Shadows that match the sky
+
+The shadow of a cloud falls where that cloud stands between the ground and the sun. So the ground asks the same function, but looks toward the sun:
+
+```js title="clouds.js"
+const place = placeAbove(positionWorld, toSun);
+const mass = massAt(place, banksAt(place).add(LEFT_OUT), int(4));
+const sunlight = smoothstep(EDGE.from, EDGE.to, mass).mul(0.85).oneMinus();
+```
+
+Then dim the sun itself, not each material. In three.js, a light can have a color node:
+
+```js title="scene.js"
+sun.colorNode = sunColor.mul(sunThroughClouds);
+```
+
+Every lit material now receives the shadows without knowing about them. The sky light stays, so shaded ground turns bluish and not black.
+
+<Image src={shadows} alt="Shadows of clouds lie in large soft shapes across a plain with a dry river bed" />
+
+A shadow doesn't need the finest detail. It uses four octaves instead of five. The one that is left out would have added something, so add its average (`LEFT_OUT`), or the shadows come out smaller than the clouds.
+
+<Aside type="tip">
+For many small things near the camera, such as dust particles, one value for all of them is enough. Compute it once per frame on the CPU, with a copy of the same function. If you change one, change the other.
+</Aside>
+
+## 4. Haze that thins with height
+
+Air gets thinner as you climb. With one density for the whole scene, you have to choose between a plain without haze and a mountain top with no view.
+
+Use two kinds of air. Clear air thins by a factor of *e* every 1,200 m and takes more blue than red. Moist air near the ground does so every 60 m.
+
+You don't need steps along the ray. The mean density between two heights has an exact formula:
+
+```js title="air.js"
+// a and b: height of the eye and of the ground, divided by 1200 or 60
+const mean = select(
+  a.sub(b).abs().lessThan(0.01),
+  exp(a.negate()),
+  exp(b.negate()).sub(exp(a.negate())).div(a.sub(b)),
+);
+const lost = exp(mean.mul(density).mul(distance).negate()).oneMinus();
+```
+
+The `select` covers level views, where the formula would divide zero by zero.
+
+<div class="pair not-content">
+  <figure><Image src={hazeBefore} alt="View from a mountain road: the plain below is hidden in uniform haze" /><figcaption>Before: haze counted from the ground under the camera</figcaption></figure>
+  <figure><Image src={hazeAfter} alt="The same view: river beds, hills and the far coast are visible" /><figcaption>After: haze counted from sea level</figcaption></figure>
+</div>
+
+The old picture has a cause worth knowing. The haze started at the ground below the camera, so on a mountain road the dense layer came along to the top. Always measure heights from one fixed level.
+
+### Put it into every material at once
+
+`scene.fogNode` accepts more than `fog()`. Give it any node that returns the final color. `output` is the color that the material has computed so far:
+
+```js title="air.js"
+const ray = positionWorld.sub(cameraPosition);
+scene.fogNode = vec4(mix(output.rgb, horizonColor(ray), airAlong(ray)), output.a);
+```
+
+`horizonColor` depends on the direction: warmer toward the sun, cooler away from it. The sky uses the same function at its lower edge. This is what makes distant land dissolve into the sky without a visible line.
+
+## 5. Low clouds you can drive through
+
+On some mornings, a layer of cloud lies between 120 and 235 m. From the summit you look down on it, the road leads through it, and from the plain it is a grey ceiling.
+
+<div class="pair not-content">
+  <figure><Image src={deckAbove} alt="From above: a white sea of clouds with a torn edge, and the plain beside it" /><figcaption>Above it</figcaption></figure>
+  <figure><Image src={deckInside} alt="On the slope: the road below disappears into the fog" /><figcaption>At its upper edge</figcaption></figure>
+</div>
+
+It is again a formula. For each pixel:
+
+1. Find where the sight line meets the flat top of the slab.
+2. Read the height of the cloud heaps there, move the top by it, and meet it once more. This second step gives the heaps their relief.
+3. Work out how many meters of the line lie between the foot and the top. The density fades out softly at the top, and that fade has a simple integral too.
+4. Cover = `1 - exp(-meters · cover · 0.012)`.
+
+```js title="deck.js"
+const below = (height) => {
+  const h = clamp(height, foot, ends);
+  return h.sub(max(h.sub(high).add(FADES), 0).pow(2).div(4 * FADES));
+};
+const inside = abs(below(from).sub(below(to))).div(abs(fall)); // share of the way
+```
+
+Because the same formula works from above, below and inside, nothing pops when you drive through. The same code goes into `fogNode` for the land and into the sky material for everything behind it.
+
+Light the heaps as before: compare the height here with the height a short way toward the sun.
+
+### Keep the distance calm
+
+From the summit, one pixel near the horizon spans hundreds of meters of cloud. Fine noise flickers there and draws stripes. Procedural noise has no mipmaps, so do their work yourself. Estimate the length of the pixel on the layer, and replace every size of noise that is too small for it with its average:
+
+```js title="deck.js"
+const resolved = (size, pixel) => smoothstep(0.12, 0.5, pixel.div(size)).oneMinus();
+const calm = mix(0.5, noise(at.div(size)), resolved(size, pixel));
+```
+
+Do the same for every pattern that reaches the horizon. We had stripes from banks of dust some 20 to 40 m wide, and merging them into their average between 300 and 1,500 m removed the stripes.
+
+## What it costs
+
+We measured the low clouds in the game, in WebGPU at 4K on a desktop graphics card:
+
+| Scene | Change |
+|---|---|
+| Day, no low clouds | none that we could measure |
+| Morning, looking up from the plain | about 0.5 ms more; 0.5 to 0.9 ms in an earlier run |
+
+We did not measure the high clouds and their shadows separately, so we can't give you a number for them. Phones are not measured either.
+
+What keeps it cheap: everything sits behind an `If`. Without low clouds, the whole part is skipped. Below the horizon, the sky doesn't look for clouds.
+
+## Traps
+
+- **Stars shine through clouds.** A star is much brighter than the night sky, so a cover of 0.94 still lets it through. Multiply the stars by `(1 - cover)⁴`.
+- **The wind smears.** Shifting the noise by other noise gives pulled, windy shapes. Too much of it turns clouds into streaks. Keep the shift small.
+- **Clouds jump when the world moves its origin.** Add the same shift to `drift`.
+- **The sky dome gets hazy too.** It is a mesh like any other. Turn `fog` off on its material and apply the low clouds there by hand, with a very long ray.
+- **The view ray is `positionWorld - cameraPosition`.** `positionWorldDirection` in three.js is something else.
+
+## Limits
+
+- High clouds only look right from below. Our highest summit is at 805 m, half the height of the layer.
+- Low clouds are even inside. There are no wisps passing by as you drive.
+- Mountains don't hold the low clouds back; the layer goes straight through them.
+- Under a closed layer the plain turns grey and flat. That is true to life, but not always pretty.
+
+## Use it with a coding agent
+
+The [skill](/threejs-game-guides/skills/threejs-clouds-and-haze.zip) holds these rules and the demo's source files. For Claude Code, unzip it into `~/.claude/skills/`. In the Claude app, upload the zip where you manage skills. Then ask for clouds or haze in your own project.
+
+## Sources
+
+- `SkyMesh` in the [three.js](https://github.com/mrdoob/three.js) examples, MIT: clouds as a flat layer of noise in the sky.
+
+The code of this guide is under the [MIT license](https://github.com/Borcioo/threejs-game-guides/blob/main/LICENSE). Made by Borcioo with Claude.

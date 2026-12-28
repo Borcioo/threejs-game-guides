@@ -3,7 +3,10 @@ import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { crc32 } from "node:zlib";
 
 /** Skill, and the demo whose files it carries as `reference/`. */
-const REFERENCES = { "threejs-realistic-sea": "src/demos/sea" };
+const REFERENCES = {
+  "threejs-clouds-and-haze": "src/demos/clouds",
+  "threejs-realistic-sea": "src/demos/sea",
+};
 
 /** A zip without compression: a header and the bytes for each file, then a list of them all. */
 function zip(files) {

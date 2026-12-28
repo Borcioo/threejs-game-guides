@@ -7,6 +7,7 @@ Hands-on guides to graphics techniques for three.js games, with WebGPU and TSL. 
 | Guide | Demo source | Skill |
 |---|---|---|
 | [A realistic sea](https://borcioo.github.io/threejs-game-guides/guides/realistic-sea/) | [`src/demos/sea`](src/demos/sea) | [`skills/threejs-realistic-sea`](skills/threejs-realistic-sea/SKILL.md) |
+| [Clouds and haze](https://borcioo.github.io/threejs-game-guides/guides/clouds-and-haze/) | [`src/demos/clouds`](src/demos/clouds) | [`skills/threejs-clouds-and-haze`](skills/threejs-clouds-and-haze/SKILL.md) |
 
 ## Work on it
 
@@ -15,6 +16,6 @@ npm install
 npm run dev
 ```
 
-To add a guide, put an `.mdx` file into `src/content/docs/guides/`. It shows up in the sidebar by itself. Its demo goes into `src/demos/<name>/`, its skill into `skills/<name>/`; name the demo in `scripts/pack-skills.mjs` to pack its code along. A push to `main` publishes the site.
+To add a guide, put an `.mdx` file into `src/content/docs/guides/`. It shows up in the sidebar by itself. Its demo goes into `src/demos/<name>/` and gets a loader in `src/components/Demo.astro`, its skill into `skills/<name>/`; name the demo in `scripts/pack-skills.mjs` to pack its code along. A push to `main` publishes the site.
 
 Code is under the [MIT license](LICENSE).

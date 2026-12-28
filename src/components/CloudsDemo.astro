@@ -1,0 +1,12 @@
+---
+import poster from "../assets/clouds/demo.jpg";
+import Demo from "./Demo.astro";
+---
+
+<Demo name="clouds" poster={poster} label="Live demo: clouds over a desert plain with a mountain. Drag to look around." loading="Building the land…">
+  <label>View <select name="view"><option value="plain">Plain</option><option value="sky">Sky</option><option value="mountain">Mountain top</option><option value="inside">Slope</option></select></label>
+  <label>Time <select name="time"><option value="day">Day</option><option value="sunset">Sunset</option><option value="night">Night</option><option value="morning">Morning, low clouds</option></select></label>
+  <label><input type="checkbox" name="shadows" checked /> Cloud shadows</label>
+  <label><input type="checkbox" name="byHeight" checked /> Haze by height</label>
+  <label><input type="checkbox" name="cutOff" /> Cut off the thickness</label>
+</Demo>
