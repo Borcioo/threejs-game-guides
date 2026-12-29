@@ -11,6 +11,10 @@ Hands-on guides to graphics techniques for three.js games, with WebGPU and TSL. 
 | [Rivers and roads](https://borcioo.github.io/threejs-game-guides/guides/rivers-and-roads/) | [`src/demos/laying`](src/demos/laying) | [`skills/threejs-rivers-and-roads`](skills/threejs-rivers-and-roads/SKILL.md) |
 | [Depth in flat textures](https://borcioo.github.io/threejs-game-guides/guides/texture-depth/) | [`src/demos/depth`](src/demos/depth) | [`skills/threejs-texture-depth`](skills/threejs-texture-depth/SKILL.md) |
 
+## Tools
+
+- [Engine sound maker](https://borcioo.github.io/threejs-game-guides/engine-sound/): engine sounds made in the browser, nothing recorded. One built page, [`public/engine-sound`](public/engine-sound/index.html); its source is not in this repository.
+
 ## Work on it
 
 ```sh
