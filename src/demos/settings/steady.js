@@ -13,6 +13,8 @@ export const tuning = {
   curve: uniform(1),
   /** For three.js 0 is the strongest and 2 the weakest. */
   sharpness: uniform(0.6),
+  /** 1: where something moves, a shown pixel looks as far around as the drawn pixels are apart. */
+  wide: uniform(1),
 };
 
 /** Reads the last picture along a curve through 4 x 4 pixels (Catmull-Rom) instead of a straight line through 2 x 2: that hardly blurs. Five reads do it. */
@@ -55,6 +57,11 @@ export function steady(node, velocity) {
   readsAlongCurve(node._historyTextureNode);
   // Where a spot moves by half a drawn pixel or more, few frames are joined. The node only multiplies with this, so it may differ from pixel to pixel.
   const moved = velocity.sample(screenUV).xy.mul(vec2(textureSize(velocity, 0))).mul(0.5).length();
-  node.currentFrameWeight = mix(tuning.still, tuning.moving, smoothstep(0.05, 0.5, moved));
+  const moves = smoothstep(0.05, 0.5, moved);
+  node.currentFrameWeight = mix(tuning.still, tuning.moving, moves);
+  // For a shown pixel, the node takes drawn ones close by only: with many frames there is always one. With 5 there isn't, and a fine grid shows up on the
+  // ground. It asks the last picture for its size to find out how close, so for what moves we answer with the smaller size of the drawn one.
+  const [shown, drawn] = [vec2(textureSize(node._historyTextureNode, 0)), vec2(textureSize(velocity, 0))];
+  node._historyTextureNode.size = () => mix(shown, drawn, moves.mul(tuning.wide));
   return node;
 }

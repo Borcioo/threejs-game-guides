@@ -132,6 +132,7 @@ export async function startSettings(canvas, { forceWebGL = false, still = false,
     if (name === "level") values = value === "own" ? values : { ...values, ...LEVELS[value] };
     else if (name === "work") work.value = value ? 400 : 0;
     else if (name in tuning) tuning[name].value = Number(value);
+    else if (name === "at") way = Number(value);
     else if (name === "finer") wish.finer = Number(value);
     else if (name === "wires") thinnest.value = value ? 0.5 : 0;
     else if (name === "drive" || name === "adapt") {
