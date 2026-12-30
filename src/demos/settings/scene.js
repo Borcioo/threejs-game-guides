@@ -3,7 +3,7 @@ import * as THREE from "three/webgpu";
 import { measure } from "./costs.js";
 import { makePicture, needsNew } from "./picture.js";
 import { Adapt, levelOf, LEVELS, suggest } from "./settings.js";
-import { drawnLines, LAP, makeWorld, mipBias, thinnest } from "./world.js";
+import { drawnLines, LAP, makeWorld, mipBias, thinnest, work } from "./world.js";
 
 const HAZE = 0xc6d3da;
 
@@ -128,6 +128,7 @@ export async function startSettings(canvas, { forceWebGL = false, still = false,
     if (busy) return;
     if (name === "weigh") return void weigh();
     if (name === "level") values = value === "own" ? values : { ...values, ...LEVELS[value] };
+    else if (name === "work") work.value = value ? 400 : 0;
     else if (name === "wires") thinnest.value = value ? 0.5 : 0;
     else if (name === "drive" || name === "adapt") {
       wish[name] = value;

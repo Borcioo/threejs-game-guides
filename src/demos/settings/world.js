@@ -1,6 +1,6 @@
 /** A scene that is hard on every way to smooth it: thin wires, a lattice, grass and gravel. */
 import * as THREE from "three/webgpu";
-import { attribute, cameraProjectionMatrix, int, max, mix, modelViewMatrix, positionGeometry, positionLocal, positionWorld, texture, uniform, vec3, vec4 } from "three/tsl";
+import { attribute, cameraProjectionMatrix, cos, float, Fn, int, Loop, max, mix, modelViewMatrix, positionGeometry, positionLocal, positionWorld, sin, texture, uniform, vec2, vec3, vec4 } from "three/tsl";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 /** Added to the mip level of every texture on things: with fewer drawn pixels the card would choose pictures that are too coarse for the page. */
@@ -90,6 +90,17 @@ const cable = (from, to, slack, radius) =>
     return rod(at(i), at(i + 1), radius, 4);
   });
 
+/** Rounds of idle work in each pixel of the ground. Real games have layers of materials there, and only then is there much to save with fewer pixels. */
+export const work = uniform(0, "int");
+const idle = Fn(() => {
+  const value = positionWorld.xz.toVar();
+  Loop(work, () => {
+    value.assign(vec2(sin(value.y.mul(1.7).add(value.x)), cos(value.x.mul(1.3).sub(value.y))));
+  });
+  // Far too little to be seen, but the compiler can't know that.
+  return float(1).add(value.x.mul(1e-4));
+});
+
 /** So long is the way that the camera drives, meters. All that stands beside it repeats after that length. */
 export const LAP = 60;
 
@@ -98,7 +109,7 @@ export function makeWorld(scene, anisotropy) {
   const read = (tile) => texture(picture, positionWorld.xz.div(tile)).bias(mipBias).rgb;
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(600, 600, 100, 100).rotateX(-Math.PI / 2), new THREE.MeshStandardNodeMaterial({ roughness: 1 }));
   // Two sizes of the same picture: the large one hides that the small one repeats.
-  ground.material.colorNode = read(2.3).mul(mix(read(17), vec3(1), 0.45)).mul(vec3(1.12, 0.98, 0.8));
+  ground.material.colorNode = read(2.3).mul(mix(read(17), vec3(1), 0.45)).mul(vec3(1.12, 0.98, 0.8)).mul(idle());
   ground.receiveShadow = true;
 
   const steel = new THREE.MeshStandardNodeMaterial({ color: 0x5b5f63, roughness: 0.6, metalness: 0.3 });
