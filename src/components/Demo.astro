@@ -21,6 +21,7 @@ const { name, poster, label, loading, hint = "drag to look around" } = Astro.pro
     <Image src={poster} alt="" loading="eager" />
     <button type="button" class="start">Run the demo</button>
     <p class="note" role="status"></p>
+    <button type="button" class="full" hidden>Full screen</button>
   </div>
   <div class="controls" hidden><slot /></div>
   <p class="status" role="status" hidden></p>
@@ -109,6 +110,10 @@ const { name, poster, label, loading, hint = "drag to look around" } = Astro.pro
     connectedCallback() {
       const canvas = this.querySelector("canvas")!;
       const start = this.querySelector<HTMLButtonElement>(".start")!;
+      const full = this.querySelector<HTMLButtonElement>(".full")!;
+      const stage = this.querySelector<HTMLElement>(".stage")!;
+      full.addEventListener("click", () => (document.fullscreenElement ? document.exitFullscreen() : stage.requestFullscreen()));
+      stage.addEventListener("fullscreenchange", () => (full.textContent = document.fullscreenElement ? "Leave full screen" : "Full screen"));
       const note = this.querySelector<HTMLElement>(".note")!;
       const controls = this.querySelector<HTMLElement>(".controls")!;
       const status = this.querySelector<HTMLElement>(".status")!;
@@ -136,6 +141,7 @@ const { name, poster, label, loading, hint = "drag to look around" } = Astro.pro
           const demo = await DEMOS[this.dataset.name!]!(canvas, { forceWebGL: new URLSearchParams(location.search).has("webgl"), onStatus, onBoard });
           this.classList.add("running");
           controls.hidden = false;
+          full.hidden = !document.fullscreenEnabled;
           note.textContent = `${demo.isWebGPU ? "WebGPU" : "WebGL 2"} · ${this.dataset.hint}`;
           // `input` and not `change`, so that sliders work while they are dragged.
           controls.addEventListener("input", ({ target }) => {
@@ -171,7 +177,10 @@ const { name, poster, label, loading, hint = "drag to look around" } = Astro.pro
   canvas { touch-action: none; }
   .running img { display: none; }
   .start { position: absolute; inset: 0; margin: auto; width: max-content; height: max-content; padding: 0.7rem 1.4rem; border: 0; border-radius: 2rem; background: #fff; color: #063b42; font-weight: 600; cursor: pointer; }
-  .start[hidden], .controls[hidden] { display: none; }
+  .full { position: absolute; right: 0.6rem; bottom: 0.5rem; padding: 0.25rem 0.7rem; border: 0; border-radius: 1rem; background: #0008; color: #fff; font-size: 0.75rem; cursor: pointer; }
+  .full:focus-visible { outline: 2px solid #fff; }
+  .stage:fullscreen { aspect-ratio: auto; border-radius: 0; }
+  .start[hidden], .full[hidden], .controls[hidden] { display: none; }
   .start:focus-visible { outline: 3px solid #0f7f8c; outline-offset: 3px; }
   .note { position: absolute; left: 0.75rem; bottom: 0.6rem; margin: 0; font-size: 0.8rem; color: #fff; text-shadow: 0 1px 3px #000a; pointer-events: none; }
   .controls { display: flex; flex-wrap: wrap; gap: 0.5rem 1.25rem; padding-top: 0.75rem; font-size: 0.875rem; }

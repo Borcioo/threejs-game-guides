@@ -44,7 +44,8 @@ export async function startGrass(canvas, { forceWebGL = false, still = false, on
     const seconds = Math.min(0.1, Math.max(0, now - last) / 1000);
     last = now;
     const { clientWidth: w, clientHeight: h } = canvas;
-    const ratio = Math.min(2, devicePixelRatio);
+    // Thin blades need pixels: a small window is drawn at about 1600 across and scaled down.
+    const ratio = Math.min(2, Math.max(devicePixelRatio, 1600 / Math.max(1, w)));
     if (canvas.width !== Math.floor(w * ratio) || canvas.height !== Math.floor(h * ratio)) {
       renderer.setPixelRatio(ratio);
       renderer.setSize(w, h, false);
