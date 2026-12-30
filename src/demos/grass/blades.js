@@ -8,7 +8,7 @@ const TILE = 8;
 const MOST = 7000;
 /** Up to so many meters all blades are there; beyond, the share falls with the distance. */
 const FULL = 7;
-const WIDE = 0.011;
+const WIDE = 0.008;
 
 export function makeBlades(marks) {
   const reach = uniform(40);
