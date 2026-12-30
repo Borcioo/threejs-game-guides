@@ -97,7 +97,7 @@ export function makeGround(reach, blades) {
         });
         share.assign(found.x.mul(BRIGHT));
         tone.assign(found.y.add(found.z.oneMinus()).sub(1).mul(1.7).add(1).max(0.3));
-        const left = smoothstep(0.43, 0.26, pixel);
+        const left = smoothstep(1.6, 0.6, pixel);
         share.assign(mix(mean, share, left));
         tone.assign(mix(1, tone, left));
       });
