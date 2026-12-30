@@ -7,6 +7,20 @@ sidebar:
 import { Image } from "astro:assets";
 import { Aside, LinkButton } from "@astrojs/starlight/components";
 import SettingsDemo from "../../../components/SettingsDemo.astro";
+import EffectsDemo from "../../../components/EffectsDemo.astro";
+import offNear from "../../../assets/effects/off-near.jpg";
+import hollows from "../../../assets/effects/hollows.jpg";
+import offGrass from "../../../assets/effects/off-grass.jpg";
+import contact from "../../../assets/effects/contact.jpg";
+import offSun from "../../../assets/effects/off-sun.jpg";
+import rays from "../../../assets/effects/rays.jpg";
+import glow from "../../../assets/effects/glow.jpg";
+import offRoad from "../../../assets/effects/off-road.jpg";
+import blur from "../../../assets/effects/blur.jpg";
+import focus from "../../../assets/effects/focus.jpg";
+import film from "../../../assets/effects/film.jpg";
+import some from "../../../assets/effects/some.jpg";
+import all from "../../../assets/effects/all.jpg";
 import none from "../../../assets/settings/none.jpg";
 import fxaa from "../../../assets/settings/fxaa.jpg";
 import msaa from "../../../assets/settings/msaa.jpg";
@@ -15,6 +29,7 @@ import stretch from "../../../assets/settings/stretch50.jpg";
 import fsr from "../../../assets/settings/fsr50.jpg";
 import stock from "../../../assets/settings/taau50-stock.jpg";
 import wires from "../../../assets/settings/taau50-wires.jpg";
+import msaaWires from "../../../assets/settings/msaa-wires.jpg";
 import wide from "../../../assets/settings/taau50wide-wires.jpg";
 
 A browser game runs on everything from an office laptop to a gaming PC, and you don't choose which. Settings are what lets one build serve both. This guide shows which ones are worth having, how to change them while the game runs, and what each really saved when we measured.
@@ -81,14 +96,9 @@ There is a catch: **the node of three.js, used as it comes, blurs everything in 
   <figure><Image src={taau} alt="The same place, sharp" /><figcaption>50 %, the same node with four changes</figcaption></figure>
 </div>
 
-The changes are in `steady.js`, and **TAAU tuned for motion** in the demo switches them:
+The changes are in `steady.js`, and **TAAU tuned for motion** in the demo switches them. They cost 0.13 ms at 1080p and about 0.3 ms at 4K on our card.
 
-1. Where something moves, the newest frame weighs 0.3 instead of 0.025, so only a few frames are joined.
-2. The old picture is read along a curve (Catmull-Rom), not straight between its pixels.
-3. For what moves, each pixel looks a bit further around, or a grid shows up on the ground.
-4. The result is sharpened, the more the fewer pixels were drawn.
-
-They cost 0.13 ms at 1080p and about 0.3 ms at 4K on our card. What is left is a slight raggedness on wires and dark specks beside things that pass close by.
+[MSAA, FXAA or TAAU?](/threejs-game-guides/guides/msaa-fxaa-or-taau/) shows all of them side by side in motion, with their errors, and explains each of the changes.
 
 ### Order matters
 
@@ -143,9 +153,18 @@ return spine.add(out.mul(max(1, float(0.5).mul(pixel).div(out.length()))));
 
 `spine` is the middle of the rod beside each corner, stored as an attribute. `out` is the way from there to the corner.
 
+That alone turns distant cables into fat black lines. A cable that is drawn three times as thick has to be a third as dark. Then both look the same from afar:
+
+```js title="world.js"
+steel.opacityNode = varying(float(1).div(thicker()));   // thicker(): the factor from above
+steel.transparent = true;
+steel.depthWrite = true;
+```
+
 <div class="pair not-content">
   <figure><Image src={wires} alt="Power lines broken into dashes" /><figcaption>50 %, TAAU: cables as thin as they are</figcaption></figure>
-  <figure><Image src={wide} alt="The same power lines without gaps" /><figcaption>At least one drawn pixel wide</figcaption></figure>
+  <figure><Image src={wide} alt="The same power lines without gaps" /><figcaption>At least one drawn pixel wide, and fainter by as much</figcaption></figure>
+  <figure><Image src={msaaWires} alt="The power lines at full resolution" /><figcaption>100 %, MSAA, for comparison</figcaption></figure>
 </div>
 
 Do it only for things made of rods: antennas, ropes, fences, masts. And give the shadow pass the original shape with `castShadowPositionNode`. The sun has a camera of its own; ours turned fence wires into a black band on the ground.
@@ -197,7 +216,122 @@ Single changes, starting from *Ultra*:
 
 For comparison, our game, where the ground is far more expensive still. At the start of a race at 4K, *Ultra* took 9.6 ms, *High* 7.7, *Medium* 6.8, *Low* 3.2 and *Lowest* 2.2. Resolution and smoothing saved the most by far. View distance brought next to nothing, although it is the first thing many players turn down.
 
-## 6. Which level to start with
+## 6. Effects
+
+Ambient occlusion, bloom, sun rays and the like. They work on the finished frame, so each costs about the same in every scene, and all grow with the resolution.
+
+<EffectsDemo />
+
+**Measure each** adds one at a time and tells what it costs on your device. On the RX 7900 XTX, on top of 0.79 ms (1080p) and 1.38 ms (4K) without any:
+
+| Effect | 1080p | 4K | What it does |
+|---|---|---|---|
+| Ambient occlusion | 0.39 ms | 1.1 ms | darkens corners and gaps, half resolution |
+| Contact shadows | 0.19 | 0.85 | short shadows that the shadow map is too coarse for |
+| Sun rays | 0.13 | 0.26 | stripes of light around the sun, quarter resolution |
+| Depth of field | 0.91 | 1.7 | blurs what the lens isn't focused on |
+| Motion blur | 0.19 | 0.72 | blurs what moves across the picture, 10 samples |
+| Bloom | 0.72 | 0.85 | very bright things glow |
+| Sharpening | 0.06 | 0.39 | makes up for softness of FXAA or upscaling |
+| Color fringes | 0.06 | 0.13 | red and blue edges, like a cheap lens |
+| Vignette | 0 | 0.06 | darker corners |
+| Film grain | 0 | 0 | fine noise |
+| **All at once** | **2.4** | **4.3** | |
+
+All ten together cost three times as much as the scene itself. In our game the effects are therefore **off by default and part of no level**.
+
+### Worth it: ambient occlusion
+
+<div class="pair not-content">
+  <figure><Image src={offNear} alt="Crates in the shade, one flat brown area" /><figcaption>Off</figcaption></figure>
+  <figure><Image src={hollows} alt="The same crates with dark gaps and corners, each board readable" /><figcaption>On</figcaption></figure>
+</div>
+
+In the shade, only light from the sky is left, and without occlusion it reaches everywhere. If you add only one effect, take this. Half the resolution and a small blur are enough. Sunlight isn't blocked by a corner, so keep the effect off bright places:
+
+```js title="effects.js"
+picture.rgb.mul(mix(occlusion.r, 1, smoothstep(0.6, 2.5, luminance(picture.rgb)).mul(0.7)))
+```
+
+### Worth it with the sun in view: rays and bloom
+
+<div class="pair not-content">
+  <figure><Image src={offSun} alt="A wind pump before the sun, with hard edges" /><figcaption>Off</figcaption></figure>
+  <figure><Image src={rays} alt="The same with light spilling between the blades" /><figcaption>Sun rays</figcaption></figure>
+  <figure><Image src={glow} alt="The same with a glow around the sun" /><figcaption>Bloom</figcaption></figure>
+  <figure><Image src={some} alt="The whole view with occlusion, rays and bloom" /><figcaption>Occlusion, rays and bloom</figcaption></figure>
+</div>
+
+Bloom needs something brighter than white. Give the sun and lamps values well above 1 and set the threshold above everything else, or the whole picture gets foggy. For rays, take only the bright part of the sky, blur it away from the sun at a quarter of the resolution, and fade it out when the sun is behind the camera. Ours went milky white at first; the strength you want is lower than you think.
+
+### A matter of taste
+
+<div class="pair not-content">
+  <figure><Image src={offRoad} alt="The road, everything sharp" /><figcaption>Off</figcaption></figure>
+  <figure><Image src={blur} alt="The road, with its near part streaked" /><figcaption>Motion blur, 1/120 s</figcaption></figure>
+  <figure><Image src={focus} alt="Near crates sharp, everything far away soft" /><figcaption>Depth of field</figcaption></figure>
+  <figure><Image src={film} alt="Dark corners and colored edges on the left" /><figcaption>Fringes, vignette and grain</figcaption></figure>
+</div>
+
+- **Motion blur**: tie it to time, not to frames. `velocity` holds the way since the last frame, so multiply by exposure time / frame time. Otherwise players with few frames get a smear.
+- **Depth of field**: fine for photos, menus and replays. While driving, players look at what it blurs, and it is the most expensive of all.
+- **Fringes, vignette, grain**: nearly free. Not everybody likes them. Offer them, but don't force them.
+
+### Hardly to be seen: contact shadows
+
+<div class="pair not-content">
+  <figure><Image src={offGrass} alt="Tufts of grass with golden edges" /><figcaption>Off</figcaption></figure>
+  <figure><Image src={contact} alt="The same, a little darker, with fewer golden edges" /><figcaption>On</figcaption></figure>
+</div>
+
+We expected more. With a good shadow map, there was little left to add on open ground, and it swallowed the golden rims on the grass. It helps where small things stand on a surface and the shadow map is coarse.
+
+### Too much of everything
+
+<div class="pair not-content">
+  <figure><Image src={some} alt="A clear evening" /><figcaption>Three effects</figcaption></figure>
+  <figure><Image src={all} alt="A blurred, pale evening" /><figcaption>All ten</figcaption></figure>
+</div>
+
+### The order
+
+1. Occlusion and contact shadows: they belong to the light, so before anything is blurred.
+2. Sun rays: light in the air.
+3. Depth of field, motion blur, bloom: lens and shutter, with colors still brighter than white.
+4. Tone mapping and output (`renderOutput`), then FXAA.
+5. Sharpening, fringes, vignette, grain: they change the finished picture.
+
+With TAAU, steps 1 and 2 go before it and the rest after it.
+
+## 7. The full list
+
+These are all the picture settings our game has, and how much of the card's time each can save. It is the difference between the highest and the lowest value, at 1080p on the RX 7900 XTX. Effects are compared with *off*.
+
+| Setting | Share of the frame | Remark |
+|---|---|---|
+| Resolution, 40 to 200 % | 51 % | above 100 % draws more than is shown; the best smoothing there is |
+| Smoothing: off, FXAA, MSAA | 37 % | |
+| Upscaling: plain, FSR 1, FSR 3, TAAU | 29 % | the dearest against the cheapest |
+| Distance of finer models | 15 % | uncertain: the noise was as large |
+| Texture filtering, 2 to 16x | 13 % | what keeps ground sharp at a flat angle |
+| Shadows | 11 % | |
+| Ground, full or simple | 10 % | leaves out layers of the material |
+| Breaking waves, reflections in water | 10 %, 9 % | only by the sea, [see that guide](/threejs-game-guides/guides/realistic-sea/) |
+| Clouds | 8 % | |
+| Amount of plants | 7 % | |
+| Sun rays | 5 % | |
+| Bloom | 3 % | |
+| Depth in textures | 2 % | [its own guide](/threejs-game-guides/guides/texture-depth/) |
+| Ambient occlusion | 2 % | |
+| View distance, contact shadows, fringes, grain, motion blur | 1 to 2 % each | |
+| Waterfalls | 2 % | |
+| Depth of field, sharpening, vignette, dust and flying sand | under 1 % | |
+
+Our ground is so expensive that effects hardly count beside it. In the demo above, with cheap ground, the same effects are a large part of the frame. **Costs of effects are fixed, so judge them in milliseconds, not in percent.**
+
+Then there are settings that aren't about speed: brightness, field of view, and a limit for the frame rate. The limit is worth having. It keeps laptops cool and quiet.
+
+## 8. Which level to start with
 
 Don't ask a new player, and don't guess from the name of the browser. Three ways, from simple to exact:
 
@@ -229,7 +363,7 @@ We left out frame generation, screen-space reflections and screen-space global i
 
 ## Limits of these numbers
 
-One fast desktop card. Weak ones have less memory bandwidth, so MSAA and large shadow maps probably cost them more in proportion; we have not measured that. Only the two pictures of the power lines were drawn by a software renderer.
+One fast desktop card. Weak ones have less memory bandwidth, so MSAA and large shadow maps probably cost them more in proportion; we have not measured that. All pictures come from that card too.
 
 ## Use it with a coding agent
 

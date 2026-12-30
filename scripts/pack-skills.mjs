@@ -2,11 +2,12 @@
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { crc32 } from "node:zlib";
 
-/** Skill, and the demo whose files it carries as `reference/`. */
+/** Skill, and the demo whose files it carries as `reference/`. Of several demos each keeps its folder, as they use files of each other. */
 const REFERENCES = {
+  "threejs-antialiasing": ["src/demos/edges", "src/demos/settings"],
   "threejs-clouds-and-haze": "src/demos/clouds",
   "threejs-frame-time": "src/demos/frames",
-  "threejs-graphics-settings": "src/demos/settings",
+  "threejs-graphics-settings": ["src/demos/settings", "src/demos/effects"],
   "threejs-miniature-map": "src/demos/map",
   "threejs-rivers-and-roads": "src/demos/laying",
   "threejs-realistic-sea": "src/demos/sea",
@@ -47,7 +48,10 @@ mkdirSync("public/skills", { recursive: true });
 for (const skill of readdirSync("skills")) {
   const files = [{ name: `${skill}/SKILL.md`, data: readFileSync(`skills/${skill}/SKILL.md`) }];
   const demo = REFERENCES[skill];
-  if (demo) for (const name of readdirSync(demo).sort()) files.push({ name: `${skill}/reference/${name}`, data: readFileSync(`${demo}/${name}`) });
+  for (const folder of demo ? [demo].flat() : []) for (const name of readdirSync(folder).sort()) {
+    const place = Array.isArray(demo) ? `${folder.split("/").at(-1)}/${name}` : name;
+    files.push({ name: `${skill}/reference/${place}`, data: readFileSync(`${folder}/${name}`) });
+  }
   files.push({ name: `${skill}/LICENSE`, data: readFileSync("LICENSE") });
   writeFileSync(`public/skills/${skill}.zip`, zip(files));
   console.log(`${skill}.zip: ${files.length} files`);

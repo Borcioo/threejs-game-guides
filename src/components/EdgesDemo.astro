@@ -1,0 +1,21 @@
+---
+import poster from "../assets/edges/demo.jpg";
+import Demo from "./Demo.astro";
+const ways = [["none", "Nothing"], ["fxaa", "FXAA"], ["msaa", "MSAA 4x"], ["taau", "TAAU"], ["stock", "TAAU as it comes"]];
+const SCALES = [100, 77, 67, 59, 50];
+---
+
+<Demo name="edges" poster={poster} label="Live demo: the same drive along a fence, smoothed in two ways, with a line between both that you can move." loading="Setting up two pictures…" hint="move the mouse to move the line">
+  <label>Left <select name="left">{ways.map(([value, text]) => <option value={value} selected={value === "msaa"}>{text}</option>)}</select></label>
+  <label>at <select name="leftScale">{SCALES.map((value) => <option value={value}>{value} %</option>)}</select></label>
+  <label>Right <select name="right">{ways.map(([value, text]) => <option value={value} selected={value === "taau"}>{text}</option>)}</select></label>
+  <label>at <select name="rightScale">{SCALES.map((value) => <option value={value} selected={value === 67}>{value} %</option>)}</select></label>
+  <label>Show <select name="view"><option value="picture">Picture</option><option value="error">Errors</option><option value="flicker">Flicker</option></select></label>
+  <label><input type="checkbox" name="zoom" /> Zoom in</label>
+  <label><input type="checkbox" name="slow" /> Slowly</label>
+  <label><input type="checkbox" name="drive" checked /> Drive</label>
+  <label><input type="checkbox" name="work" /> Heavy ground</label>
+  <label>TAAU: newest frame <input type="range" name="moving" min="0.03" max="1" step="0.01" value="0.3" data-unit="" /></label>
+  <label>TAAU: sharpen <input type="range" name="sharpen" min="0" max="100" step="5" value="70" data-unit=" %" /></label>
+  <button type="button" name="weigh">Compare all on this computer</button>
+</Demo>

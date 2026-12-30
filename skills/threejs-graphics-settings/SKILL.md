@@ -9,12 +9,13 @@ Written and tested with three.js r188. `reference/` holds a complete working dem
 
 | File | Part |
 |---|---|
-| `reference/settings.js` | levels, which level fits, suggestion, resolution that adapts |
-| `reference/picture.js` | pass, smoothing and upscaling in the right order |
-| `reference/steady.js` | TAAU of three.js tuned for motion: few frames where something moves, sharp history |
-| `reference/costs.js` | measures all levels in turns |
-| `reference/world.js` | mip bias, rods that never get thinner than a pixel |
-| `reference/scene.js` | puts it together; `use()` shows how to change each setting |
+| `reference/settings/settings.js` | levels, which level fits, suggestion, resolution that adapts |
+| `reference/settings/picture.js` | pass, smoothing and upscaling in the right order |
+| `reference/settings/steady.js` | TAAU of three.js tuned for motion: few frames where something moves, sharp history |
+| `reference/settings/costs.js` | measures all levels in turns |
+| `reference/settings/world.js` | mip bias, rods that never get thinner than a pixel |
+| `reference/effects/effects.js` | ambient occlusion, contact shadows, sun rays, depth of field, motion blur, bloom, sharpening, fringes, vignette, grain, in the right order |
+| `reference/settings/scene.js` | puts it together; `use()` shows how to change each setting |
 
 ## Before you start
 
@@ -43,7 +44,9 @@ Written and tested with three.js r188. `reference/` holds a complete working dem
 - Another smoothing: build a new pipeline and dispose of the old one. Another resolution: `setResolutionScale`.
 - Plants: change `count` of instanced meshes strewn in random order.
 - Automatic resolution looks at how busy the card is, not at the frame rate. Down fast, up slowly, with a gap between the limits. Off by default.
-- Rods (wires, antennas, ropes): widen to one drawn pixel in the vertex shader. Give `castShadowPositionNode` the original shape.
+- Rods (wires, antennas, ropes): widen to one drawn pixel in the vertex shader. Fade them by as much (`opacity = 1 / factor`), or they become fat black lines. Give `castShadowPositionNode` the original shape.
+- Effects are off by default and in no level. Order: occlusion and contact shadows, sun rays, depth of field, motion blur, bloom, then `renderOutput`, FXAA, then sharpening, fringes, vignette, grain.
+- Which smoothing for which card: the skill `threejs-antialiasing`.
 
 ## Traps
 

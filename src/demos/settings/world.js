@@ -1,6 +1,6 @@
 /** A scene that is hard on every way to smooth it: thin wires, a lattice, grass and gravel. */
 import * as THREE from "three/webgpu";
-import { attribute, cameraProjectionMatrix, cos, float, Fn, int, Loop, max, mix, modelViewMatrix, positionGeometry, positionLocal, positionWorld, sin, texture, uniform, vec2, vec3, vec4 } from "three/tsl";
+import { attribute, cameraProjectionMatrix, cos, float, Fn, int, Loop, max, mix, modelViewMatrix, positionGeometry, positionLocal, positionWorld, sin, texture, uniform, varying, vec2, vec3, vec4 } from "three/tsl";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 /** Added to the mip level of every texture on things: with fewer drawn pixels the card would choose pictures that are too coarse for the page. */
@@ -40,19 +40,20 @@ function gravel(anisotropy) {
   }
   return Object.assign(new THREE.DataTexture(data, size, size), { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, magFilter: THREE.LinearFilter, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true, colorSpace: THREE.SRGBColorSpace, anisotropy, needsUpdate: true });
 }
-/** Half as wide as a wire has to be at least, in drawn pixels. 0 leaves wires as thin as they are. */
-export const thinnest = uniform(0);
+/** Half as wide as a wire has to be at least, in drawn pixels. 0.5 makes it one pixel, 0 leaves wires as thin as they are. */
+export const thinnest = uniform(0.5);
 /** How many lines are really drawn. */
 export const drawnLines = uniform(1080);
 /** A wire that is thinner than a pixel is hit by some pixels and missed by others: it breaks into dots. This makes it a pixel wide where it would be thinner. */
-const wide = () => {
-  const spine = attribute("spine", "vec3");
-  const out = positionGeometry.sub(spine).toVar();
+const spine = attribute("spine", "vec3");
+/** How many times as thick a wire becomes. */
+const thicker = () => {
   const away = modelViewMatrix.mul(vec4(spine, 1)).z.negate();
   // Meters to a pixel at that distance.
   const pixel = away.mul(2).div(cameraProjectionMatrix.element(int(1)).y.mul(drawnLines));
-  return spine.add(out.mul(max(1, thinnest.mul(pixel).div(out.length().max(1e-5)))));
+  return max(1, thinnest.mul(pixel).div(positionGeometry.sub(spine).length().max(1e-5)));
 };
+const wide = () => spine.add(positionGeometry.sub(spine).mul(thicker()));
 /** A rod from one point to another. Each corner knows the middle of the rod beside it, so that the shader can make the rod thicker. */
 function rod(from, to, radius, sides = 5) {
   const [a, b] = [new THREE.Vector3(...from), new THREE.Vector3(...to)];
@@ -114,6 +115,10 @@ export function makeWorld(scene, anisotropy) {
 
   const steel = new THREE.MeshStandardNodeMaterial({ color: 0x5b5f63, roughness: 0.6, metalness: 0.3 });
   steel.positionNode = wide();
+  // Three times as thick, a third as dark: from afar both look the same. Without this, distant wires turn into fat black lines.
+  steel.opacityNode = varying(float(1).div(thicker()));
+  steel.transparent = true;
+  steel.depthWrite = true;
   // The sun looks from its own camera, where a pixel of the page means nothing: the shadow keeps the true shape.
   steel.castShadowPositionNode = positionGeometry;
   const wood = new THREE.MeshStandardNodeMaterial({ color: 0x6d5139, roughness: 1 });

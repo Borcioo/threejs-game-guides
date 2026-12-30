@@ -1,0 +1,198 @@
+---
+title: MSAA, FXAA or TAAU?
+description: What each kind of anti-aliasing gains and loses in a three.js game, shown side by side in motion, with errors made visible and measured, and how to tune TAAU so that it doesn't blur.
+sidebar:
+  label: MSAA, FXAA or TAAU?
+---
+import { Image } from "astro:assets";
+import { Aside, LinkButton } from "@astrojs/starlight/components";
+import EdgesDemo from "../../../components/EdgesDemo.astro";
+import { chart } from "../../../demos/edges/chart.js";
+import none from "../../../assets/edges/none.jpg";
+import fxaa from "../../../assets/edges/fxaa.jpg";
+import msaa from "../../../assets/edges/msaa.jpg";
+import taau67 from "../../../assets/edges/new67.jpg";
+import stock67 from "../../../assets/edges/stock67.jpg";
+import taau50 from "../../../assets/edges/new50.jpg";
+import fsr50 from "../../../assets/edges/fsr50.jpg";
+import narrow from "../../../assets/edges/narrow50.jpg";
+import errorNone from "../../../assets/edges/error-none.jpg";
+import errorFxaa from "../../../assets/edges/error-fxaa.jpg";
+import errorMsaa from "../../../assets/edges/error-msaa.jpg";
+import errorTaau from "../../../assets/edges/error-taau67.jpg";
+
+export const ours = [
+  { name: "Nothing", time: 1.57, error: 7.5, flicker: 10.3 },
+  { name: "FXAA", time: 1.7, error: 5.6, flicker: 7.6 },
+  { name: "MSAA 4x", time: 2.16, error: 3.7, flicker: 5.1 },
+  { name: "TAAU 100 %", time: 2.36, error: 5.9, flicker: 8.0 },
+  { name: "TAAU 67 %", time: 1.64, error: 8.1, flicker: 11.1 },
+  { name: "FXAA + FSR 1, 67 %", time: 1.31, error: 8.3, flicker: 11.2 },
+  { name: "TAAU 50 %", time: 1.38, error: 9.4, flicker: 12.8 },
+  { name: "FXAA + FSR 1, 50 %", time: 1.11, error: 10.1, flicker: 13.1 },
+  { name: "TAAU 67 %, as it comes", time: 1.44, error: 11.2, flicker: 13.6 },
+];
+
+**If the graphics card has time to spare, take MSAA.** It gives the best picture here, moving or not. TAAU is not a nicer MSAA. It is a way to draw half of the pixels, or fewer, and still have a picture that holds together. It pays off when the card can't keep up and your pixels are expensive.
+
+<EdgesDemo />
+
+Both halves show the same moment. Move the mouse to move the line. **Show: Errors** paints bright what differs from a nearly perfect picture. **Compare all on this computer** measures every method on your card and draws a chart like the one further down.
+
+<LinkButton href="https://github.com/Borcioo/threejs-game-guides/tree/main/src/demos/edges" icon="github">Demo source</LinkButton>
+<LinkButton href="/threejs-game-guides/skills/threejs-antialiasing.zip" variant="secondary" icon="download">Skill for Claude</LinkButton>
+
+## The short version
+
+| | You gain | You lose | Take it when |
+|---|---|---|---|
+| **MSAA 4x** | the cleanest edges, calm in motion, no blur | time and memory; shimmer *inside* surfaces stays | the card has time to spare |
+| **FXAA** | almost free, one pass, works everywhere | thin things stay broken, everything gets a little softer | you need something cheap at full resolution |
+| **TAAU** | far fewer pixels to draw, thin things survive | sharpness in motion, specks beside things that pass by, work to tune it | the card can't keep up at full resolution |
+| **FSR 1** | cheapest way back to full size | what fell between two pixels is lost; grass turns to blots | TAAU costs too much, or something has no velocity |
+
+## What each one does
+
+An edge looks jagged because a pixel can only say yes or no: the middle of the pixel is on the pole or it isn't. All cures look at more than one spot. They differ in where the extra looks come from.
+
+- **MSAA** asks four times for each pixel, in the same frame, which *shape* is there. The material is still computed once. So edges get better and textures don't.
+- **FXAA** asks nothing more. It looks at the finished picture, finds steps and blurs along them.
+- **TAAU** asks at another spot in each frame, and joins the answers of many frames. *Temporal anti-aliasing and upscaling*: since the answers come from different spots, they can fill a picture that is larger than the one drawn. FSR 2 and 3 and DLSS work on the same idea.
+
+<div class="pair not-content">
+  <figure><Image src={none} alt="Tower with stair-stepped struts, grass made of dots" /><figcaption>Nothing</figcaption></figure>
+  <figure><Image src={fxaa} alt="Tower with softer steps, grass a little blotchy" /><figcaption>FXAA</figcaption></figure>
+  <figure><Image src={msaa} alt="Tower with clean struts and fine blades of grass" /><figcaption>MSAA 4x</figcaption></figure>
+  <figure><Image src={taau67} alt="Tower complete, slightly rough, with a few dark specks" /><figcaption>TAAU, 67 % of the resolution</figcaption></figure>
+</div>
+
+All pictures were taken on a graphics card while driving at 25 km/h with 60 frames a second, enlarged twice.
+
+## Making mistakes visible
+
+"Looks better" is hard to argue about, so we compare with a truth: the same moment drawn with 2 × 2 pixels for each pixel and four samples in each. Every method is subtracted from it. Dark is right, bright is wrong.
+
+<div class="pair not-content">
+  <figure><Image src={errorNone} alt="Bright outlines along every strut" /><figcaption>Nothing</figcaption></figure>
+  <figure><Image src={errorFxaa} alt="Outlines a little weaker, broken into dashes" /><figcaption>FXAA</figcaption></figure>
+  <figure><Image src={errorMsaa} alt="Faint outlines" /><figcaption>MSAA 4x</figcaption></figure>
+  <figure><Image src={errorTaau} alt="Bright, thick outlines" /><figcaption>TAAU, 67 %</figcaption></figure>
+</div>
+
+The numbers in the chart are:
+
+- **Error**: how far the brightness of the pixels is from the truth, on average, with large mistakes counting more (root mean square, on a scale to 255).
+- **Flicker**: how much a pixel changes from frame to frame beyond what really moved. That is what your eye calls restless.
+
+<Fragment set:html={chart(ours, "Radeon RX 7900 XTX at 4K, heavy ground, while driving. Shorter is better. Times are of the card, for one frame.")} />
+
+What we read from it:
+
+1. **MSAA wins on quality by a wide margin**, with half of the error of no smoothing at all.
+2. **TAAU at 100 % is a bad deal in this scene.** It costs more than MSAA and is less exact.
+3. **TAAU at 67 % saves a quarter against MSAA**, at 50 % a third. The picture is about as exact as one at full resolution without any smoothing, but without its holes and stairs.
+4. **FSR 1 comes close in the numbers and is cheaper**, but look at the grass below. A single number doesn't see everything, which is why the demo shows both.
+5. **TAAU as three.js brings it is the worst of all in motion.** More on that below.
+
+<div class="pair not-content">
+  <figure><Image src={fsr50} alt="Struts in dashes, grass turned to blots" /><figcaption>FXAA + FSR 1, 50 %</figcaption></figure>
+  <figure><Image src={taau50} alt="Struts whole, grass recognizable" /><figcaption>TAAU, 50 %</figcaption></figure>
+</div>
+
+## When TAAU saves nothing
+
+TAAU works on every pixel of the *screen*, however few were drawn. That is a fixed price. It has to be earned back by the pixels you leave out.
+
+In the demo without **Heavy ground**, at 4K, MSAA took 1.11 ms and TAAU at 67 % took 1.25 ms. Fewer pixels, worse picture, more time. With the heavy ground it was 2.16 against 1.64 ms.
+
+Our game has far more expensive ground: layers of textures, tracks, shadows. There, at the start of a race at 4K, the full picture with MSAA took 9.6 ms and TAAU at 67 % took 4.1 ms. That is why our two lowest levels use it, and why the highest doesn't.
+
+So measure in your own game, with the scene that costs the most.
+
+## Tuning TAAU
+
+The node of three.js weighs each new frame with 2.5 %. Standing still, that gathers fine detail. In motion, the old picture has to be moved along in every frame, and reading it between its pixels blurs it a little each time. After forty times, gravel is mush.
+
+<div class="pair not-content">
+  <figure><Image src={stock67} alt="Everything blurred, with black specks" /><figcaption>67 %, `taau()` as it comes</figcaption></figure>
+  <figure><Image src={taau67} alt="The same place, sharp" /><figcaption>67 %, with the four changes</figcaption></figure>
+</div>
+
+### 1. Few frames where something moves
+
+This matters most. The node only multiplies with its weight, so it may be different for each pixel:
+
+```js title="steady.js"
+const moved = velocity.sample(screenUV).xy.mul(vec2(textureSize(velocity, 0))).mul(0.5).length();  // drawn pixels
+node.currentFrameWeight = mix(0.05, 0.3, smoothstep(0.05, 0.5, moved));
+```
+
+Try the slider **newest frame** in the demo. We measured at 1080p and full resolution, before sharpening:
+
+| Newest frame counts for | Error | Sharpness against the truth |
+|---|---|---|
+| 5 % | 9.9 | 69 % |
+| 15 % | 8.5 | 84 % |
+| **30 %** | **8.3** | **94 %** |
+| 60 % | 8.9 | 122 %, which means jagged |
+
+### 2. A sharper way to read the old picture
+
+Read along a curve through 4 × 4 pixels (Catmull-Rom) instead of straight between 2 × 2. Five texture reads are enough. With few frames it brings 84 → 94 % sharpness; with many it matters more. The code is in `steady.js`.
+
+### 3. Look further around, for what moves
+
+For each pixel on the screen the node takes only drawn ones very close by. With forty frames there is always one. With a few there isn't, and a fine grid shows up:
+
+<div class="pair not-content">
+  <figure><Image src={narrow} alt="A pattern of dots on posts, wires and grass" /><figcaption>50 %, without this change</figcaption></figure>
+  <figure><Image src={taau50} alt="The same without the pattern" /><figcaption>50 %, with it</figcaption></figure>
+</div>
+
+```js title="steady.js"
+node._historyTextureNode.size = () => mix(shown, drawn, moves);
+```
+
+### 4. Sharpen afterwards, by as much as was lost
+
+At full resolution almost nothing is needed: more made the error larger. From two thirds down, about 70 % on our slider. `SharpenNode` counts the other way: 0 is the most and 2 the least.
+
+### 5. Finer textures
+
+```js
+mipBias.value = Math.log2(scale) - 0.7;
+```
+
+The first part is for any upscaling. The second is for joining frames, as each looks at another spot. AMD suggests 1 instead of 0.7; on gravel, that shimmered.
+
+### What stays
+
+- **Dark specks behind things that pass close by.** What was hidden a moment ago has no history, and gets one raw sample. We tried to fill those spots with a soft mix of their surroundings. The simple version removed 5 to 10 % of the large errors below full resolution, but left bright rims beside the steel. A version that leaves out nearer things had no rims and next to no effect. We threw both out.
+- **Rough wires.** They need [the trick with thickness](/threejs-game-guides/guides/graphics-settings/#wires-that-dont-break) below any upscaler.
+- **Smears on what has no velocity,** like dust, or water that moves in the shader. Draw those after TAAU, or give the new frame more weight there.
+- **Your own car.** The node takes the world as still when it compares depths, so a car that the camera follows looks new in every frame. Our game replaces that part.
+
+### Ideas that sound better than they are
+
+- **Draw the next frame in advance,** by guessing where the player will be. That exists (frame warp, as in VR headsets) and lowers the delay between hand and picture. It doesn't help here: a guess doesn't know what stands behind the post either.
+- **Keep the ground without anything on it as a second layer.** It would fill the holes behind posts and cars. But hidden ground has to be shaded too, a second layer has to be joined as well, and grass before grass gains nothing. If ground is your most expensive material, that is a bad trade. We have not built it.
+
+## How we measured
+
+Every method drove the same stretch in fixed steps of 1/60 s, in turns, and we took the median. While measuring, the true picture was drawn in every frame as well. Without that extra load, the card slowed its clock down for the cheap methods and made them look twice as expensive. If you compare times of a fast card, watch out for that.
+
+<Aside type="caution">
+One fast desktop card. The error and flicker of a method don't depend on the card, but the times do. MSAA lives on memory bandwidth, which small cards and laptops have little of, so it may cost them more in proportion. We haven't tested one. The button in the demo tells you for yours.
+</Aside>
+
+## Use it with a coding agent
+
+The [skill](/threejs-game-guides/skills/threejs-antialiasing.zip) holds the rules, the tuned TAAU and the measuring code. For Claude Code, unzip it into `~/.claude/skills/`. In the Claude app, upload the zip where you manage skills.
+
+## Sources
+
+- AMD, [FSR 2](https://gpuopen.com/fidelityfx-superresolution-2/): joining frames, how far to look around, mip bias.
+- Jorge Jimenez, *Filmic SMAA* (SIGGRAPH 2016): the curve in five reads.
+- [three.js](https://github.com/mrdoob/three.js), MIT: `TAAUNode`, `FXAANode`, `FSR1Node`, `SharpenNode`.
+
+The code of this guide is under the [MIT license](https://github.com/Borcioo/threejs-game-guides/blob/main/LICENSE). Made by Borcioo with Claude.
