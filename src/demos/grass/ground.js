@@ -13,7 +13,7 @@ const FINE = 0.012;
 /** Meters between two rows, and along one picture of 80 blades. */
 const [GAP, WIDE] = [0.21, 2.2];
 /** Brings it to the brightness of real blades at the same place (`blades` up to 260 m against 10 m). */
-const BRIGHT = 1.2;
+const BRIGHT = 1.3;
 
 export function makeGround(reach, blades) {
   const material = new THREE.MeshBasicNodeMaterial();
