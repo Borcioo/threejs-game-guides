@@ -4,7 +4,7 @@ import { Image } from "astro:assets";
 
 interface Props {
   /** A key of `DEMOS` below. */
-  name: "sea" | "clouds" | "depth" | "laying" | "frames" | "map" | "settings" | "effects" | "edges";
+  name: "sea" | "clouds" | "depth" | "laying" | "frames" | "map" | "settings" | "effects" | "edges" | "grass" | "farland" | "order" | "detail" | "lamps";
   poster: ImageMetadata;
   /** What one sees, for people who can't see it. */
   label: string;
@@ -82,6 +82,26 @@ const { name, poster, label, loading, hint = "drag to look around" } = Astro.pro
     async edges(canvas, options) {
       const { startEdges } = await import("../demos/edges/scene.js");
       return startEdges(canvas, options);
+    },
+    async grass(canvas, options) {
+      const { startGrass } = await import("../demos/grass/scene.js");
+      return startGrass(canvas, options);
+    },
+    async farland(canvas, options) {
+      const { startFarland } = await import("../demos/farland/scene.js");
+      return startFarland(canvas, options);
+    },
+    async order(canvas, options) {
+      const { startOrder } = await import("../demos/order/scene.js");
+      return startOrder(canvas, options);
+    },
+    async detail(canvas, options) {
+      const { startDetail } = await import("../demos/detail/scene.js");
+      return startDetail(canvas, options);
+    },
+    async lamps(canvas, options) {
+      const { startLamps } = await import("../demos/lamps/scene.js");
+      return startLamps(canvas, options);
     },
   };
 

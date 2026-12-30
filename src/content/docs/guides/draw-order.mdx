@@ -1,0 +1,95 @@
+---
+title: "Glass, water, dust: who comes first"
+description: "Why a road glows through dark glass or an arrow vanishes, how three.js sorts transparent objects, and a drawing order that fixes it."
+---
+import { Image } from "astro:assets";
+import { Aside, LinkButton } from "@astrojs/starlight/components";
+import OrderDemo from "../../../components/OrderDemo.astro";
+import distance from "../../../assets/order/distance.jpg";
+import layers from "../../../assets/order/layers.jpg";
+import writes from "../../../assets/order/writes.jpg";
+
+**three.js sorts transparent objects by the distance to one point of each: the middle of the sphere around it. For long or flat things that point says nothing.** A road that runs past you has its middle right beside you. So it is drawn last, over the window that stands in front of it. Give flat things on the ground a fixed place in the order instead.
+
+<OrderDemo />
+
+<LinkButton href="https://github.com/Borcioo/threejs-game-guides/tree/main/src/demos/order" icon="github">Demo source</LinkButton>
+<LinkButton href="/threejs-game-guides/skills/threejs-draw-order.zip" variant="secondary" icon="download">Skill for Claude</LinkButton>
+
+<div class="pair">
+<figure><Image src={distance} alt="A bright road shows through dark glass" /><figcaption>By distance: the road is bright, as if the glass had a hole. The arrow has lost its foot.</figcaption></figure>
+<figure><Image src={layers} alt="The road is dark behind the glass" /><figcaption>By layers: right</figcaption></figure>
+</div>
+
+## What happens
+
+1. Solid things are drawn first and write how far away they are. For them, order only matters for speed.
+2. See-through things come after, from far to near, because each mixes with what is there already.
+3. A see-through thing usually writes no depth. So whatever is drawn later lies on top, even if it is farther away.
+
+Step 2 is where it goes wrong. Two objects can't be sorted if one is long, if they cross, or if one surrounds the other. The status line of the demo tells the order that comes out.
+
+<Aside type="note">
+In r188 the renderer takes the center of `geometry.boundingSphere`, moved by the object's matrix. It is not the object's `position`. If your vertex shader moves things, the sphere knows nothing about it. Set it by hand.
+</Aside>
+
+## The fix: layers
+
+```js
+export const ORDER = { road: -2, pond: -1, dust: 0, arrows: 0, glass: 1 };
+mesh.renderOrder = ORDER[name];
+```
+
+`renderOrder` counts before the distance. The rule behind these numbers:
+
+- **What lies on the ground comes first.** Nothing see-through is ever *under* a road. Among themselves: road, then puddles and markings, then water.
+- **What floats in the air keeps 0.** Dust, smoke, glowing signs and far windows. Their distance is a good measure, because they are small.
+- **What sits right in front of the eye comes last.** The windscreen of the car you are in, drops on the lens.
+
+Write these numbers into one file. In our game, one road material with a number above 0 was enough to make a road glow through every dark window.
+
+## The cure that isn't one
+
+<Image src={writes} alt="Behind the glass, road and dust are missing, and the arrow has holes" />
+
+Turning on `depthWrite` looks like a quick fix. In the picture above, the glass came before the road and wrote its depth. Now the road behind it isn't drawn at all. Every puff of dust also cuts a square out of the ones behind. Use it only for things that are nearly solid.
+
+If you really need "solid or nothing" (leaves, fences), use `alphaTest` or `alphaHash`. Those are drawn with the solid things and need no order.
+
+## Soft dust
+
+A puff is a flat square. Where it meets the ground or a rock, you see a straight cut. Untick **Soft dust** and watch the small rock. The cure compares the depth of what is behind with that of the puff and fades it out where they meet:
+
+```js
+const behind = perspectiveDepthToViewZ(viewportDepthTexture(screenUV).r, cameraNear, cameraFar).negate();
+const room = behind.sub(ownDistance).div(3).clamp(0, 1); // full after 3 m
+material.opacityNode = puff.mul(room);
+```
+
+`viewportDepthTexture` copies the depth once per frame, after the solid things. The see-through ones aren't in it, which is right for dust.
+
+## Within one mesh
+
+An `InstancedMesh` is one draw, so its copies keep the order of the list, whatever their distance.
+
+- **Many thin puffs of the same color:** nobody sees it. Leave it.
+- **Additive light** (sparks, halos): order makes no difference at all.
+- **Thick smoke, leaves with soft edges:** sort the list yourself, every few frames.
+- **Both sides of a closed glass shape:** draw the back faces first, then the front ones. For transparent double-sided materials three.js does that by itself, unless `forceSinglePass` is set.
+
+## Find such a fault
+
+1. Hide one thing after the other (the boxes in the demo do that). The fault goes away with one of two things.
+2. Set `renderOrder` of one of them to 100 in the console. If the picture changes, it is order. If not, look at depth.
+3. Look *through* everything: dark glass over road, water, dust and light. Bright day hides most of these faults, and a dark window shows them.
+
+## Use it with a coding agent
+
+The [skill](/threejs-game-guides/skills/threejs-draw-order.zip) holds these rules and the code of the demo. For Claude Code, unzip it into `~/.claude/skills/`. In the Claude app, upload the zip where you manage skills.
+
+## Sources
+
+- [three.js](https://github.com/mrdoob/three.js), MIT: `Renderer.js` and `RenderList.js`, where the order is made.
+- The demo, and one glowing road in our game.
+
+The code of this guide is under the [MIT license](https://github.com/Borcioo/threejs-game-guides/blob/main/LICENSE). Made by Borcioo with Claude.

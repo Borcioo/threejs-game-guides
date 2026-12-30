@@ -1,0 +1,14 @@
+---
+import poster from "../assets/detail/demo.jpg";
+import Demo from "./Demo.astro";
+---
+
+<Demo name="detail" poster={poster} label="Live demo: a drive through 3,000 trees that change between three versions as they come closer." loading="Planting 3,000 trees…" hint="tick the box to see the versions">
+  <label><input type="checkbox" name="marks" /> Paint the versions</label>
+  <label>Change <select name="way"><option value="fade">Fade</option><option value="jump">Jump</option></select></label>
+  <label>Finest from <input type="range" name="border" min="100" max="700" step="20" value="260" data-unit=" px" /></label>
+  <label><input type="checkbox" name="calm" checked /> No flipping back</label>
+  <label>Lens <input type="range" name="lens" min="15" max="80" step="5" value="50" data-unit="°" /></label>
+  <label><input type="checkbox" name="finest" /> Finest everywhere</label>
+  <label><input type="checkbox" name="drive" checked /> Drive</label>
+</Demo>

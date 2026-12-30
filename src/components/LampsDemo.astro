@@ -1,0 +1,10 @@
+---
+import poster from "../assets/lamps/demo.jpg";
+import Demo from "./Demo.astro";
+---
+
+<Demo name="lamps" poster={poster} label="Live demo: a town at night with hundreds of lamps and eight lanterns that move." loading="Lighting the lamps…">
+  <label>Lamps as <select name="way"><option value="map">One light with a map</option><option value="real">Lights of three.js</option></select></label>
+  <label>Lamps <input type="range" name="count" min="8" max="400" step="8" value="200" data-unit="" /></label>
+  <label><input type="checkbox" name="moving" checked /> Lanterns that move</label>
+</Demo>

@@ -1,0 +1,105 @@
+---
+title: "Level of detail without popping"
+description: "Switch between versions of a model so that nobody notices: by size on the screen, with slack, and with a fade that leaves no gaps. For three.js with thousands of instances."
+---
+import { Image } from "astro:assets";
+import { Aside, LinkButton } from "@astrojs/starlight/components";
+import DetailDemo from "../../../components/DetailDemo.astro";
+import versions from "../../../assets/detail/versions.jpg";
+import finest from "../../../assets/detail/finest.jpg";
+import marks from "../../../assets/detail/marks.jpg";
+
+**Choose the version by how many pixels tall a thing is, not by its distance. Give the border some slack. And let both versions share the pixels for a third of a second.** These three together make the change disappear.
+
+<DetailDemo />
+
+Set **Change** to *Jump* and look at the trees in the middle. Then try *Fade*.
+
+<LinkButton href="https://github.com/Borcioo/threejs-game-guides/tree/main/src/demos/detail" icon="github">Demo source</LinkButton>
+<LinkButton href="/threejs-game-guides/skills/threejs-level-of-detail.zip" variant="secondary" icon="download">Skill for Claude</LinkButton>
+
+<div class="pair">
+<figure><Image src={versions} alt="A grove of trees" /><figcaption>Three versions: 0.64 million triangles, 0.52 ms</figcaption></figure>
+<figure><Image src={finest} alt="The same grove, looking the same" /><figcaption>The finest everywhere: 11.8 million, 2.23 ms</figcaption></figure>
+</div>
+
+The times are those of an AMD Radeon RX 7900 XTX at 1920 x 1080 with 3,000 trees and shadows. The saving is more than triangles: tiny ones make the pixel shader run several times for the same pixel.
+
+<Image src={marks} alt="Near trees are green, middle ones yellow, far ones red" />
+
+Green has 3,920 triangles, yellow 682, red 126. Only 27 of the trees are green.
+
+## 1. Pixels, not meters
+
+```js
+const pixels = (height * lines) / (2 * away * Math.tan(fov / 2));
+```
+
+"Coarse from 50 m" is right for one tree, one screen and one lens. A large tree needs its fine version for longer. Someone who plays at half the resolution needs it for less long. And binoculars bring everything closer: narrow the **Lens** in the demo and watch the triangles go up. With pixels, all three come for free, and *one* number is your quality setting.
+
+The demo starts with 260 pixels for the finest and a third of that for the next. Start there and lower it until you notice.
+
+## 2. Slack
+
+A camera is never still. At the border, a tree would flip back and forth many times a second. So a tree leaves its version only when it is 8 % past the border:
+
+```js
+return Math.abs(pixels / border - 1) < 0.08 ? now : version;
+```
+
+Untick **No flipping back** and watch *changes a second* in the status line.
+
+## 3. A fade without gaps
+
+Blending two half-transparent trees shows the sky through both. Split the pixels instead:
+
+```js
+const noise = interleavedGradientNoise(screenCoordinate.xy);
+comes: noise.lessThan(share)
+goes:  noise.greaterThanEqual(share)
+```
+
+Each pixel belongs to exactly one version, so nothing is missing and nothing is drawn double. In a third of a second and with MSAA, the pattern is gone before you see it.
+
+- **Use a material of its own for those that change.** A `maskNode` keeps the card from sorting out hidden pixels early. Only the few trees that are changing should pay for it.
+- **What was out of sight changes at once.** Nobody saw it, so there is nothing to hide.
+- **Allow a maximum at a time.** The demo has room for 400. Beyond that they jump. After a teleport or a new setting, change all at once.
+- **Shadows change along.** A shadow that jumps is seen as easily as the tree.
+
+## 4. Versions that match
+
+A fade can't save a coarse version that looks different. In this order:
+
+1. **Same outline.** That is what the eye follows.
+2. **Same amount of leaves.** The demo leaves out most leaves and makes the remaining ones larger by the same factor: a sixth of the leaves, each with six times the area. Without that, trees get thin in the distance.
+3. **Same color, on average.** Also with the same normals: point those of leaves away from the middle of the crown in all versions.
+4. **The same random numbers.** Build all versions from one list of branches, and drop from it.
+
+For models from a file, [meshoptimizer](https://github.com/zeux/meshoptimizer) or `gltf-transform simplify` make coarse versions. Check these four points on them, too.
+
+## Draw it
+
+One `InstancedMesh` for each version, plus one each for those that change. That is six draws for 3,000 trees. Lists are filled again only in frames in which something changed, and only what is in use is sent.
+
+`THREE.LOD` does it for single objects. It works by distance and jumps, so take it for a few large things, not for a forest.
+
+## Beyond the last version
+
+- **A picture of the tree** (impostor) from some 50 pixels on. Worth it for tens of thousands. With 126 triangles for a tree, we didn't need it.
+- **Nothing at all,** from where it is a pixel or two. Fade it out like any other change.
+- **The ground takes over.** For [grass](/threejs-game-guides/guides/grass-to-the-horizon/) and small stones, that is the best last version.
+
+<Aside type="caution">
+Choosing costs the processor time: 3,000 distances per frame are nothing, 100,000 are not. Then check a tenth of the list per frame, or whole cells of the map at once.
+</Aside>
+
+## Use it with a coding agent
+
+The [skill](/threejs-game-guides/skills/threejs-level-of-detail.zip) holds these rules and the code of the demo. For Claude Code, unzip it into `~/.claude/skills/`. In the Claude app, upload the zip where you manage skills.
+
+## Sources
+
+- Jorge Jimenez, *Next Generation Post Processing in Call of Duty: Advanced Warfare* (2014): interleaved gradient noise.
+- [meshoptimizer](https://github.com/zeux/meshoptimizer), MIT.
+
+The code of this guide is under the [MIT license](https://github.com/Borcioo/threejs-game-guides/blob/main/LICENSE). Made by Borcioo with Claude.

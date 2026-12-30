@@ -1,0 +1,17 @@
+---
+import poster from "../assets/farland/demo.jpg";
+import Demo from "./Demo.astro";
+---
+
+<Demo name="farland" poster={poster} label="Live demo: a walk through hilly land. Mounds are real shape near the camera only, and far land is read from a texture." loading="Building hills…" hint="tick the box to see the three zones">
+  <label><input type="checkbox" name="marks" /> Paint the zones</label>
+  <label><input type="checkbox" name="grid" /> Triangles</label>
+  <label>Mounds with a shape up to <input type="range" name="reach" min="0" max="120" step="10" value="70" data-unit=" m" /></label>
+  <label><input type="checkbox" name="shade" checked /> Mounds shade everywhere</label>
+  <label><input type="checkbox" name="use" checked /> Far land from a texture</label>
+  <label>from <select name="border"><option value="60">60 m</option><option value="128" selected>128 m</option><option value="250">250 m</option></select></label>
+  <label>with <select name="size"><option value="256">256</option><option value="512" selected>512</option><option value="1024">1024</option></select> texels a piece</label>
+  <label><input type="checkbox" name="sharp" checked /> Never coarser than a pixel</label>
+  <label>View <select name="view"><option value="low">Walking</option><option value="high">From above</option></select></label>
+  <label><input type="checkbox" name="drive" checked /> Walk</label>
+</Demo>

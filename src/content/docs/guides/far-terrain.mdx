@@ -1,0 +1,123 @@
+---
+title: "Big terrain, cheap far away"
+description: "Give terrain its bumps only near the player, keep their shading everywhere, and read far land from a texture that is painted once. With three.js, WebGPU and TSL."
+---
+import { Image } from "astro:assets";
+import { Aside, LinkButton } from "@astrojs/starlight/components";
+import FarlandDemo from "../../../components/FarlandDemo.astro";
+import grid from "../../../assets/farland/grid.jpg";
+import high from "../../../assets/farland/high.jpg";
+import marks from "../../../assets/farland/marks.jpg";
+
+**Far away, terrain needs its general form, its light and its color. It doesn't need the shape of every bump, and its color doesn't have to be worked out again in each frame.** The demo uses both savings: 125,000 triangles instead of 1.8 million, and most of the far pieces come out of a texture.
+
+<FarlandDemo />
+
+Tick **Paint the zones**. Orange land has real mounds. Blue land comes out of a texture. In between is the plain form with the full shader.
+
+<LinkButton href="https://github.com/Borcioo/threejs-game-guides/tree/main/src/demos/farland" icon="github">Demo source</LinkButton>
+<LinkButton href="/threejs-game-guides/skills/threejs-far-terrain.zip" variant="secondary" icon="download">Skill for Claude</LinkButton>
+
+<div class="pair">
+<figure><Image src={high} alt="Hilly sand and stones from above" /><figcaption>As it looks</figcaption></figure>
+<figure><Image src={marks} alt="The same view with an orange, a plain and a blue zone" /><figcaption>The three zones</figcaption></figure>
+</div>
+
+## 1. Shape by distance
+
+The land is cut into pieces of 80 m. Each has two meshes:
+
+| | Cells | Triangles | Shows |
+|---|---|---|---|
+| near | 0.6 m | 32,768 | hills and mounds |
+| far | 5 m | 512 | hills only |
+
+<Image src={grid} alt="Dense triangles near the camera, wide ones on the hills behind" />
+
+### No jump between them
+
+If a piece just swapped its mesh, all its mounds would vanish at once. So the fine mesh turns into the coarse one before the swap. Each of its corners knows how high the coarse triangles lie at its place:
+
+```js
+const away = positionGeometry.xz.sub(eye.xz).length();
+const left = smoothstep(reach, reach.mul(0.6), away); // 1 near, 0 from reach on
+material.positionNode = vec3(positionGeometry.x, mix(attribute("coarse"), positionGeometry.y, left), positionGeometry.z);
+```
+
+A piece changes to the coarse mesh when even its nearest point is beyond `reach`. By then every corner lies on the coarse triangles, so nothing moves. That also closes the gap to the neighbor: along the common edge, both have the same line.
+
+Two things to get right:
+
+- **Measure on the ground,** without the height of the camera, in both the shader and the script. Otherwise they disagree on a hill.
+- **Follow the coarse *triangles*,** not a smooth curve through their corners. A cell is split along one diagonal, and you have to use the same one.
+
+### Keep the shading
+
+Untick **Mounds shade everywhere** and the land behind the border turns flat. In low sun you see bumps from hundreds of meters away, but as light and shade, not as shape. So the mounds stay in the *normal*, in every zone. It costs a few lines in the shader and no triangles.
+
+<Aside type="note">
+**Physics must not follow this.** What a wheel or a foot stands on has to be the full ground everywhere, also where another player far away is walking. Keep a height function or a height map for that, and let only the picture get simpler.
+</Aside>
+
+## 2. Color out of a texture
+
+Good ground is expensive: several materials, blended by noise, each with its own relief. From the distance, none of that changes from frame to frame. So paint each far piece once from above into a layer of an array texture, and read it from then on.
+
+```js
+const target = new THREE.RenderTarget(512, 512, { depth: LAYERS, count: 2, depthBuffer: false, generateMipmaps: true, mipmapsAutoUpdate: false });
+renderer.setRenderTarget(target, layer, level);
+renderer.render(scene, camera); // an orthographic camera right above the piece
+```
+
+- **Store color and normal, not light.** Sun, shadows and haze are added later, as for near land. Then the time of day may change.
+- **Nothing that depends on the eye or the time may get in.**
+- **Colors in sRGB.** Eight bits are not enough for dark linear colors.
+- **Paint each mip level yourself.** With `mipmapsAutoUpdate`, three.js makes them for *all* layers after each piece.
+
+### When may a piece use its picture?
+
+Where one of its texels is no larger than a pixel. Nearer than that it looks blurred:
+
+```js
+const nearest = (SIDE / SIZE) * (lines / (2 * Math.tan(fov / 2)));
+```
+
+With 80 m, 512 texels, 1080 lines and a lens of 50 degrees, that is 181 m. At 4K it is twice as far, so the saving is smaller there.
+
+### Change without a jump
+
+- For half a second both versions are drawn, each on different pixels. The pattern is `interleavedGradientNoise(screenCoordinate.xy)`, compared with the share. The two together leave no gaps.
+- A piece goes back only when it is 12 % nearer than the border. Otherwise it flips when you stand there.
+- One piece per frame is painted, no more. Until its turn comes, a piece simply keeps the full shader. So there is never a hole.
+- When all layers are taken, a piece out of sight gives its layer away.
+
+## What it costs and saves
+
+Card time at 1920 x 1080 on an AMD Radeon RX 7900 XTX:
+
+| View | Full shader everywhere | Far land from the texture | Saved |
+|---|---|---|---|
+| Walking | 1.25 ms | 1.05 to 1.11 ms | 11 to 16 % |
+| From above | 2.10 ms | 1.77 ms | 16 % |
+
+80 layers of 512 texels take 213 MB. With 256 texels it is a quarter of that, but then the border moves twice as far away.
+
+**That is less than we had hoped,** and the reason is simple: seen from a car or on foot, far land covers few pixels. Most of the time goes into the ground right in front of you. In our own game the gain was about 20 % of the scene in wide views, 6 % in a flat desert, and nothing at low resolution. Do this when your ground shader is expensive and players look down from hills. Do step 1 in any case.
+
+## Limits
+
+- One texel per pixel is the *best* case. Fine lines get a little softer.
+- Steep walls stretch the picture, because it is painted from above. Leave steep pieces to the full shader.
+- For a world of many kilometers, let pieces grow with distance: 80 m, 160 m, 320 m and so on, each with the same number of cells. That is a quadtree, and the same way of sinking into the next size works there.
+
+## Use it with a coding agent
+
+The [skill](/threejs-game-guides/skills/threejs-far-terrain.zip) holds these rules and the code of the demo. For Claude Code, unzip it into `~/.claude/skills/`. In the Claude app, upload the zip where you manage skills.
+
+## Sources
+
+- Filip Strugar, *Continuous Distance-Dependent Level of Detail for Rendering Heightmaps* (2009): corners that move into the next size.
+- Ka Chen, *Adaptive Virtual Texture Rendering in Far Cry 4* (GDC 2015): painting ground once and reading it from then on.
+- Jorge Jimenez, *Next Generation Post Processing in Call of Duty: Advanced Warfare* (2014): interleaved gradient noise.
+
+The code of this guide is under the [MIT license](https://github.com/Borcioo/threejs-game-guides/blob/main/LICENSE). Made by Borcioo with Claude.

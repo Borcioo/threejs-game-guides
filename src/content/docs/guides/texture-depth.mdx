@@ -201,6 +201,7 @@ To save more, use fewer steps when looking straight down, where the shift is sma
 
 ## Traps
 
+- **Upright stripes, as if stones were drawn out into walls:** many grounds shift or turn the texture from patch to patch, so that it doesn't repeat. At the border of two patches the height jumps, and the march runs into a wall. Make the depth 0 at the border and let it grow slowly from there. In our game, 0.25 m of depth for each meter away from the border was the most that stayed clean.
 - **Seams around the stones:** the mip level comes from the shifted place. See step 3.
 - **Stretched color on steep sides.** The texture has few pixels there. Round the stones a little, and avoid jumps in the height from one pixel to the next.
 - **Terraces that more steps don't cure.** The height has 256 levels. Use the whole range from 0 to 255, and don't compress it with loss.

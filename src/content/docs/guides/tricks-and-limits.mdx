@@ -1,0 +1,117 @@
+---
+title: "Short tricks and hard limits"
+description: "Limits of WebGPU that a three.js game runs into, with what they really are and how to get around them, and a dozen small tricks that each fix one fault."
+---
+import { Image } from "astro:assets";
+import { Aside, LinkButton } from "@astrojs/starlight/components";
+
+**WebGPU allows 16 textures and 12 uniform buffers in a shader, on every card.** A rich ground material reaches that sooner than you would think, and then it is simply not drawn. This page has the limits first and small tricks after.
+
+<LinkButton href="/threejs-game-guides/skills/threejs-tricks-and-limits.zip" variant="secondary" icon="download">Skill for Claude</LinkButton>
+
+## Limits you will meet
+
+The second column is what you get if you ask for nothing, and three.js asks for nothing. The third is what our desktop card (AMD Radeon RX 7900 XTX, Chrome) could give.
+
+| For each shader stage | You get | Our card has |
+|---|---|---|
+| Textures | **16** | 48 |
+| Samplers | 16 | 16 |
+| Uniform buffers | **12** | 12 |
+| Storage buffers | 8 | 16 |
+
+| Elsewhere | You get | Our card has |
+|---|---|---|
+| Vertex attributes | **16** | 30 |
+| Values from vertex to pixel shader | 16 | 28 |
+| Layers of an array texture | 256 | 2048 |
+| Side of a texture | 8192 | 16384 |
+| One uniform buffer | 64 KB | 64 KB |
+| One storage buffer | 128 MB | 2 GB |
+
+You can ask for more:
+
+```js
+new THREE.WebGPURenderer({ requiredLimits: { maxSampledTexturesPerShaderStage: 32 } });
+```
+
+But where the card has less, the request fails and three.js **falls back to WebGL 2**, where your compute shaders may be missing. Look at `adapter.limits` first, or better, stay within the defaults.
+
+### Too many textures
+
+- **Pack them into an array texture.** Eight grounds in one array count as one.
+- **Pack channels.** Roughness, height and shade are gray. Together they are one texture.
+- The shadow map and the environment count as well. So plan with about 12 of your own.
+
+### Too many uniform buffers
+
+Every `uniformArray` takes one, and so do groups that three.js makes for the object, the frame and the lights. Join several lists into one array of `vec4`, or put them into a small texture.
+
+### Too many vertex attributes
+
+An instance matrix takes 4 of the 16. Position, normal, UV and tangent take 4 more. Put rare data into a texture and read it by `instanceIndex`. Or send place, turn and size (7 numbers) instead of a matrix.
+
+### How to notice
+
+The error appears in the console and nowhere else, and the object is missing. It often comes when somebody turns on a setting that adds one more texture. So start the game once with *everything* turned on in your tests. That works [without a graphics card](/threejs-game-guides/guides/test-without-a-card/).
+
+## Small tricks
+
+### Thin things that break into dashes
+
+A wire thinner than a pixel is hit in some places and missed in others. Widen it in the vertex shader to at least a pixel, and **make it fainter by the same factor**. Only widening it gives fat black lines.
+
+### Fade without transparency
+
+Compare `interleavedGradientNoise(screenCoordinate.xy)` with the share and drop the pixel. No sorting, depth stays right, and two things can change places [without a gap](/threejs-game-guides/guides/level-of-detail/).
+
+### Dark values in 8 bits
+
+Store the square root and square it when reading. For colors, set `colorSpace = SRGBColorSpace` on the render target. Steps in dark gradients go away, at no cost.
+
+### A noise that calms down by itself
+
+A small repeating noise texture with mipmaps turns into its mean when it gets too fine to see. Noise worked out in the shader doesn't. It flickers, and you have to fade it by hand.
+
+### Reuse a value in TSL
+
+A node that is used in several places may be worked out several times when it stands in different branches. `.toVar()` before the first `If` makes it one value.
+
+### Textures in branches
+
+A read inside an `If` has no neighbors to compare with. Take `dFdx` and `dFdy` before the branch and read with `.grad()`, or name the `.level()`.
+
+### Things vanish at the edge of the screen
+
+Your vertex shader moves them, and three.js still tests the old sphere. Enlarge `geometry.boundingSphere`, or set `frustumCulled = false` for things that are always around the player.
+
+### Flickering where two surfaces lie close
+
+Raise `camera.near` first. From 0.1 to 0.5 gives five times the precision far away, for free. Then give flat decals `polygonOffset`. A logarithmic depth buffer comes last, as it costs time in every pixel.
+
+### Two frames of nothing after a new object
+
+The shader is compiled when it is first seen. Call `await renderer.compileAsync(scene, camera)` behind the loading screen. Add things with *all* materials the game will need, or it only moves the wait.
+
+### Smooth motion with a fixed physics step
+
+Physics at 60 steps and a screen at 144 Hz: keep the last two states and draw in between. Without that, a fast car trembles on a fast screen, and it looks like bad performance.
+
+### Follow the camera without swimming
+
+A grid that moves with the player has to move in whole cells. Otherwise its corners slide over the hills, and the ground seems to breathe. The same holds for the shadow map: move it in whole texels, or its edges crawl.
+
+### Weather out of one number
+
+Give wind, rain or dust *one* strength from 0 to 1 that all shaders read from the same uniform. Grass, flags, clouds and water then agree without any code between them.
+
+## Use it with a coding agent
+
+The [skill](/threejs-game-guides/skills/threejs-tricks-and-limits.zip) holds these rules. For Claude Code, unzip it into `~/.claude/skills/`. In the Claude app, upload the zip where you manage skills.
+
+## Sources
+
+- W3C, [WebGPU, limits](https://www.w3.org/TR/webgpu/#limits). The values were read from the device on 30 December 2026.
+- [three.js](https://github.com/mrdoob/three.js) r188, MIT.
+
+The code of this guide is under the [MIT license](https://github.com/Borcioo/threejs-game-guides/blob/main/LICENSE). Made by Borcioo with Claude.
