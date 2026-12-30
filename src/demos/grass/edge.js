@@ -5,10 +5,10 @@
 import * as THREE from "three/webgpu";
 import { abs, Break, cameraPosition, cameraProjectionMatrix, ceil, Discard, exp2, float, floor, Fn, fract, If, int, log2, Loop, min, normalize, positionGeometry, screenSize, select, sign, sin, smoothstep, texture, varying, vec2, vec3, vec4 } from "three/tsl";
 import { BRIGHT, FINE, tallOf, WIDE } from "./ground.js";
-import { grassColor, gustAt, height, noise, row, tuftAt, upAt } from "./meadow.js";
+import { grassColor, gustAt, height, inVertex, noise, row, tuftAt, upAt } from "./meadow.js";
 
-/** Rows that a look can cross, and meters between them for blades of real size. A look over a hill stays among the tips for some 50 m. */
-const [STEPS, STRIDE] = [14, 3.5];
+/** Rows that a look can cross, and meters between them for blades of real size. A look over a hill stays among the tips for some 50 m or more. */
+const [STEPS, STRIDE] = [16, 4.5];
 /** Only where one looks this flat over the ground (1 is straight down). Everywhere else the skin costs next to nothing. */
 const FLAT = 0.4;
 /** The tallest tuft, as a share of the mean. */
@@ -49,6 +49,8 @@ export function makeEdge(shape, reach) {
 
     /** The lowest that the look gets. Below 0 it ends in the ground, and that has blades of its own there. */
     const low = float(1).toVar();
+    /** Where the blades stand, for their color: far behind the point where the look comes in. */
+    const place = vec2(0).toVar();
     const [seen, high, tone] = [float(0).toVar(), float(0).toVar(), float(0).toVar()];
     Loop({ start: int(0), end: int(STEPS) }, ({ i }) => {
       const number = first.add(way.mul(float(i)));
@@ -66,10 +68,11 @@ export function makeEdge(shape, reach) {
         seen.addAssign(part);
         high.addAssign(part.mul(share));
         tone.addAssign(part.mul(blade.g).mul(2));
+        place.addAssign(spot.xz.mul(part));
       });
     });
     const sum = seen.max(0.001);
-    const color = grassColor({ at, share: high.div(sum).mul(BRIGHT).clamp(0.35, 1), up, toEye }).mul(tone.div(sum).sub(1).mul(1.7).add(1).max(0.3));
+    const color = grassColor({ at: place.div(sum), look: inVertex, share: high.div(sum).mul(BRIGHT).clamp(0.35, 1), up, toEye }).mul(tone.div(sum).sub(1).mul(1.7).add(1).max(0.3));
     return vec4(color, seen.mul(sure).mul(smoothstep(-0.3, 0, low)));
   })();
   const mesh = new THREE.Mesh(shape, material);
