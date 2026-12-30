@@ -50,7 +50,11 @@ export async function startOrder(canvas, { forceWebGL = false, still = false, on
     const order = [];
     const names = new Map();
     for (const [name, part] of Object.entries(parts)) each(part, (mesh) => names.set(mesh, name));
-    const depth = (mesh) => mesh.getWorldPosition(new THREE.Vector3()).project(camera).z;
+    // Like the renderer itself: by the middle of the sphere around the mesh, not by its nearest point.
+    const depth = (mesh) => {
+      if (!mesh.geometry.boundingSphere) mesh.geometry.computeBoundingSphere();
+      return mesh.geometry.boundingSphere.center.clone().applyMatrix4(mesh.matrixWorld).project(camera).z;
+    };
     const list = [...names.keys()].map((mesh) => ({ name: names.get(mesh), order: mesh.renderOrder, z: depth(mesh) })).sort((a, b) => a.order - b.order || b.z - a.z);
     for (const { name } of list) if (order.at(-1) !== name) order.push(name);
     onStatus(`Drawn in this order: ${order.join(", ")}.`);

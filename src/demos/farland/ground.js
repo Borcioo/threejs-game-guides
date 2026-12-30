@@ -1,6 +1,6 @@
 /** The land, and a dear way to color it: several grounds that mix, each with a relief of its own. */
 import * as THREE from "three/webgpu";
-import { clamp, cross, dot, float, floor, Fn, fract, int, Loop, mix, normalize, positionWorld, smoothstep, uniform, vec2, vec3 } from "three/tsl";
+import { clamp, cross, dot, float, floor, Fn, fract, int, Loop, mix, normalize, positionWorld, sin, smoothstep, uniform, vec2, vec3 } from "three/tsl";
 
 /** Side of a piece, meters, and pieces along the land. */
 export const [SIDE, PIECES] = [80, 14];
@@ -9,6 +9,12 @@ export const heightAt = (x, z) => {
   const far = Math.max(0, Math.hypot(x, z) - 90);
   return 7 * Math.sin(x / 61 + 1) * Math.cos(z / 53) + 2.5 * Math.sin((x + z) / 23) + Math.min(70, far * 0.13) * (0.75 + 0.5 * Math.sin(x / 83) * Math.sin(z / 71 + 2)) * 0.8;
 };
+
+/** Mounds a few meters wide, twice: once for the shape, once for the shader. Both have to agree. */
+export const bumpAt = (x, z) => 0.36 * Math.sin(1.25 * x + 2.1 * Math.sin(0.23 * z)) * Math.sin(1.1 * z + 1.8 * Math.sin(0.19 * x)) * (0.5 + 0.5 * Math.sin(x / 13 + 1.4 * Math.sin(z / 19)) * Math.sin(z / 17));
+const bump = (at) => sin(at.x.mul(1.25).add(sin(at.y.mul(0.23)).mul(2.1))).mul(sin(at.y.mul(1.1).add(sin(at.x.mul(0.19)).mul(1.8)))).mul(sin(at.x.div(13).add(sin(at.y.div(19)).mul(1.4))).mul(sin(at.y.div(17))).mul(0.5).add(0.5)).mul(0.36);
+/** 0 leaves the shade of the mounds out as well. */
+export const shaded = uniform(1);
 
 const random = Fn(([at]) => {
   const p = fract(vec3(at.x, at.y, at.x).mul(0.1031)).toVar();
@@ -45,7 +51,9 @@ const relief = Fn(([at]) => {
 export function groundAt(at, wide) {
   const here = relief(at).toVar();
   const step = 0.22;
-  const [east, south] = [relief(at.add(vec2(step, 0))).x.sub(here.x), relief(at.add(vec2(0, step))).x.sub(here.x)];
+  const mound = bump(at).toVar();
+  const rise = (aside) => relief(at.add(aside)).x.sub(here.x).add(bump(at.add(aside)).sub(mound).mul(shaded));
+  const [east, south] = [rise(vec2(step, 0)), rise(vec2(0, step))];
   const along = normalize(cross(wide, vec3(0, 0, 1)));
   const normal = normalize(wide.sub(along.mul(east.div(step))).sub(normalize(cross(along, wide)).mul(south.div(step))));
   const steep = smoothstep(0.93, 0.8, wide.y.add(rough(at.mul(0.09)).sub(0.5).mul(0.16)));
@@ -57,19 +65,39 @@ export function groundAt(at, wide) {
   return { color, normal };
 }
 
-/** One mesh shape for each piece, in the world's meters. */
-export function pieceShape(i, j) {
+/** Cells along a piece: near ones of 0.6 m that can show a mound, far ones of 5 m that only show the hill. */
+export const [FINE, COARSE] = [128, 16];
+
+/**
+ * The shape of a piece in the world's meters. The normals are those of the hills in both: mounds are the shader's part.
+ * A fine piece also knows, for each corner, how high the coarse triangles lie there (`coarse`).
+ */
+export function pieceShape(i, j, cells) {
   const [x, z] = [(i - PIECES / 2) * SIDE, (j - PIECES / 2) * SIDE];
-  const steps = 40;
-  const shape = new THREE.PlaneGeometry(SIDE, SIDE, steps, steps).rotateX(-Math.PI / 2).translate(x + SIDE / 2, 0, z + SIDE / 2);
+  const [step, row] = [SIDE / cells, cells + 1];
+  const shape = new THREE.PlaneGeometry(SIDE, SIDE, cells, cells).rotateX(-Math.PI / 2).translate(x + SIDE / 2, 0, z + SIDE / 2);
   const [at, normal] = [shape.getAttribute("position"), shape.getAttribute("normal")];
+  // One row more on each side, for the normals at the edge.
+  const wide = new Float32Array((row + 2) ** 2);
+  for (let b = 0; b < row + 2; b++) for (let a = 0; a < row + 2; a++) wide[b * (row + 2) + a] = heightAt(x + (a - 1) * step, z + (b - 1) * step);
+  const high = (a, b) => wide[(b + 1) * (row + 2) + a + 1];
   const own = new THREE.Vector3();
-  for (let n = 0; n < at.count; n++) {
-    const [a, b] = [at.getX(n), at.getZ(n)];
-    at.setY(n, heightAt(a, b));
-    own.set(heightAt(a - 1, b) - heightAt(a + 1, b), 2, heightAt(a, b - 1) - heightAt(a, b + 1)).normalize();
+  const isFine = cells === FINE;
+  const coarse = new Float32Array(at.count);
+  const many = FINE / COARSE;
+  for (let b = 0; b < row; b++) for (let a = 0; a < row; a++) {
+    const n = b * row + a;
+    own.set(high(a - 1, b) - high(a + 1, b), 2 * step, high(a, b - 1) - high(a, b + 1)).normalize();
     normal.setXYZ(n, own.x, own.y, own.z);
+    at.setY(n, high(a, b) + (isFine ? bumpAt(at.getX(n), at.getZ(n)) : 0));
+    if (!isFine) continue;
+    const [p, q] = [Math.min(cells - many, a - (a % many)), Math.min(cells - many, b - (b % many))];
+    const [u, v] = [(a - p) / many, (b - q) / many];
+    // The two triangles of a cell share the edge from (0, 1) to (1, 0), as three.js cuts a plane.
+    const [west, east, south, far] = [high(p, q), high(p + many, q), high(p, q + many), high(p + many, q + many)];
+    coarse[n] = u + v <= 1 ? west + u * (east - west) + v * (south - west) : far + (1 - u) * (south - far) + (1 - v) * (east - far);
   }
+  if (isFine) shape.setAttribute("coarse", new THREE.BufferAttribute(coarse, 1));
   shape.computeBoundingBox();
   shape.computeBoundingSphere();
   return shape;

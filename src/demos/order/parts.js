@@ -25,16 +25,18 @@ export function makeSolid(scene) {
   }
 }
 
-/** A road that lies on the sand as a strip of its own, with worn edges. It bends, so its middle is nowhere near most of it. */
+/** A road that lies on the sand as a strip of its own, with worn edges. It also goes on behind the eye, so its middle is right beside the eye, nearer than the window. */
 export function makeRoad() {
-  const steps = 90;
+  const steps = 130;
   const [at, uvs, index] = [[], [], []];
   for (let i = 0; i <= steps; i++) {
     const t = i / steps;
-    const [x, z] = [3.5 * Math.sin(2.6 * t) + 5 * t * t, 16 - 100 * t];
+    const z = 78 - 136 * t;
+    const on = (16 - z) / 100;
+    const x = 3.5 * Math.sin(2.6 * on) + 5 * on * on;
     for (const side of [-1, 1]) {
       at.push(x + side * 2.3, 0.03, z);
-      uvs.push((side + 1) / 2, t * 25);
+      uvs.push((side + 1) / 2, t * 34);
     }
     if (i < steps) index.push(2 * i, 2 * i + 1, 2 * i + 2, 2 * i + 2, 2 * i + 1, 2 * i + 3);
   }
@@ -80,7 +82,7 @@ export function makeDust() {
   const behind = perspectiveDepthToViewZ(viewportDepthTexture(screenUV).r, cameraNear, cameraFar).negate();
   const room = behind.add(varying(corner.z)).div(0.9).clamp(0, 1);
   material.colorNode = vec3(0.86, 0.7, 0.5);
-  material.opacityNode = smoothstep(1, 0.1, away).mul(uneven).mul(0.42).mul(mix(float(1), room, soft));
+  material.opacityNode = smoothstep(1, 0.1, away).mul(uneven).mul(0.55).mul(mix(float(1), room, soft));
   const mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), material, count);
   mesh.position.set(2, 1, -9);
   mesh.frustumCulled = false;

@@ -1,13 +1,13 @@
-/** The demo: a walk through hills. Near land is worked out for every picture, far land comes out of a texture. */
+/** The demo: a walk through hills. Mounds have a shape only near the eye. Far land has the shape of the hills and comes out of a texture. */
 import * as THREE from "three/webgpu";
 import { interleavedGradientNoise, mix, screenCoordinate, uniform, vec3 } from "three/tsl";
-import { heightAt, octaves, PIECES, pieceShape, SIDE } from "./ground.js";
-import { Kept, landMaterial, worked } from "./kept.js";
+import { COARSE, FINE, heightAt, octaves, PIECES, pieceShape, shaded, SIDE } from "./ground.js";
+import { eyeAt, Kept, landMaterial, reach, worked } from "./kept.js";
 
 const HAZE = 0xcfd8de;
 /** Seconds in which a piece goes over from one to the other. */
 const TURNS = 0.5;
-const LAYERS = 160;
+const LAYERS = 80;
 /** A piece goes back only when it is this much nearer than the border. */
 const BACK = 0.88;
 
@@ -27,10 +27,11 @@ export async function startFarland(canvas, { forceWebGL = false, still = false, 
   const marks = uniform(0);
   const share = uniform(1).onObjectUpdate(({ object }) => object.userData.share);
   const isTurned = interleavedGradientNoise(screenCoordinate.xy).lessThan(share);
-  const wish = { use: true, border: 128, size: 512, sharp: true, drive: true, view: "low" };
+  const wish = { use: true, border: 128, size: 512, sharp: true, drive: true, view: "low", reach: 70, grid: false };
   const near = landMaterial(worked, vec3(1));
   const nearPart = landMaterial(worked, vec3(1));
   nearPart.maskNode = isTurned.not();
+  const fine = landMaterial(worked, mix(vec3(1), vec3(1.5, 0.95, 0.6), marks), true);
   let kept, far, farPart;
   const pieces = [];
   function build() {
@@ -41,33 +42,62 @@ export async function startFarland(canvas, { forceWebGL = false, still = false, 
     far = landMaterial(kept.read, tint);
     farPart = landMaterial(kept.read, tint);
     farPart.maskNode = isTurned;
+    grid();
+  }
+  function grid() {
+    for (const each of [near, nearPart, fine, far, farPart]) each.wireframe = wish.grid;
   }
   build();
   for (let j = 0; j < PIECES; j++) for (let i = 0; i < PIECES; i++) {
-    const shape = pieceShape(i, j);
+    const shape = pieceShape(i, j, COARSE);
     const [own, other] = [new THREE.Mesh(shape, near), new THREE.Mesh(shape, far)];
     other.visible = false;
     scene.add(own, other);
-    pieces.push({ shape, own, other, layer: null, share: 0 });
+    const close = new THREE.Mesh(shape, fine);
+    close.visible = false;
+    scene.add(close);
+    pieces.push({ i, j, shape, own, other, close, isFine: false, layer: null, share: 0 });
   }
 
   const eye = new THREE.Vector3();
   const sight = new THREE.Frustum();
   let painted = 0;
+  /** Fine pieces are made as the eye comes near, one for each picture, and thrown away behind it. */
+  function refine() {
+    let room = still ? Infinity : 1;
+    for (const piece of pieces) {
+      const { min, max } = piece.shape.boundingBox;
+      const away = Math.hypot(Math.max(min.x - eye.x, 0, eye.x - max.x), Math.max(min.z - eye.z, 0, eye.z - max.z));
+      if (away < wish.reach + 10 && piece.close.geometry === piece.shape && room-- > 0) piece.close.geometry = pieceShape(piece.i, piece.j, FINE);
+      else if (away > wish.reach + 40 && piece.close.geometry !== piece.shape) {
+        piece.close.geometry.dispose();
+        piece.close.geometry = piece.shape;
+      }
+      // From here on all its corners lie on the coarse triangles, so nobody sees the change.
+      piece.isFine = away < wish.reach && piece.close.geometry !== piece.shape;
+    }
+  }
   function keep(seconds, lines) {
     // Where a texel is as large as a pixel: nearer than this one would see that it is a picture.
     const sharp = (SIDE / kept.size) * (lines / (2 * Math.tan((camera.fov * Math.PI) / 360)));
     const border = wish.sharp ? Math.max(wish.border, sharp) : wish.border;
     let room = 1;
+    const spare = () => {
+      const old = pieces.find((piece) => piece.layer !== null && !sight.intersectsBox(piece.shape.boundingBox));
+      if (!old) return;
+      kept.release(old.layer);
+      Object.assign(old, { layer: null, share: 0 });
+    };
     for (const piece of pieces) {
       const away = piece.shape.boundingBox.distanceToPoint(eye);
-      const wants = wish.use && away > border * (piece.share > 0 ? BACK : 1);
+      const wants = wish.use && !piece.isFine && away > border * (piece.share > 0 ? BACK : 1);
       const isSeen = sight.intersectsBox(piece.shape.boundingBox);
       // One for each picture: painting costs about as much as that piece filling the screen.
       if (wants && piece.layer === null && room && isSeen) {
+        if (!kept.free.length) spare();
         piece.layer = kept.paint(renderer, piece.shape);
         room = 0;
-        painted++;
+        if (piece.layer !== null) painted++;
       }
       const goal = wants && piece.layer !== null ? 1 : 0;
       const step = isSeen ? seconds / TURNS : 1;
@@ -77,8 +107,9 @@ export async function startFarland(canvas, { forceWebGL = false, still = false, 
         piece.layer = null;
       }
       const isPart = piece.share > 0 && piece.share < 1;
-      piece.own.visible = piece.share < 1;
-      piece.other.visible = piece.share > 0;
+      piece.close.visible = piece.isFine;
+      piece.own.visible = !piece.isFine && piece.share < 1;
+      piece.other.visible = !piece.isFine && piece.share > 0;
       piece.own.material = isPart ? nearPart : near;
       piece.other.material = isPart ? farPart : far;
       piece.own.userData.share = piece.other.userData.share = piece.share;
@@ -91,9 +122,14 @@ export async function startFarland(canvas, { forceWebGL = false, still = false, 
     else if (name === "octaves") {
       octaves.value = Number(value);
       build();
+    } else if (name === "shade") {
+      shaded.value = value ? 1 : 0;
+      build();
     } else {
-      wish[name] = ["border", "size"].includes(name) ? Number(value) : value;
+      wish[name] = ["border", "size", "reach"].includes(name) ? Number(value) : value;
       if (name === "size") build();
+      else if (name === "reach") reach.value = Math.max(0.001, wish.reach);
+      else if (name === "grid") grid();
     }
     times.length = 0;
   }
@@ -122,7 +158,9 @@ export async function startFarland(canvas, { forceWebGL = false, still = false, 
     camera.lookAt(a, heightAt(a, b) + (wish.view === "high" ? 8 : 4), b);
     camera.updateMatrixWorld();
     eye.copy(camera.position);
+    eyeAt.value.copy(eye);
     sight.setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem);
+    refine();
     keep(seconds, canvas.height);
     const asks = waiting < 4;
     if (asks) timer.begin();
@@ -134,7 +172,8 @@ export async function startFarland(canvas, { forceWebGL = false, still = false, 
     if (frame++ % 30 === 0) {
       const inSight = pieces.filter(({ shape }) => sight.intersectsBox(shape.boundingBox));
       const card = times.length > 20 ? `${[...times].sort((a, b) => a - b)[times.length >> 1].toFixed(2)} ms` : "not told yet";
-      onStatus(`${inSight.filter((piece) => piece.share === 1).length} of ${inSight.length} pieces in sight come out of the texture (${kept.megabytes.toFixed(0)} MB) · painted ${painted} since the start · graphics card ${card}`);
+      const triangles = (all) => (inSight.reduce((sum, piece) => sum + 2 * (all || piece.isFine ? FINE : COARSE) ** 2, 0) / 1e3).toFixed(0);
+      onStatus(`${triangles()},000 triangles in sight, ${triangles(true)},000 with mounds everywhere · ${inSight.filter((piece) => piece.share === 1).length} of ${inSight.length} pieces come out of the texture (${kept.megabytes.toFixed(0)} MB) · painted ${painted} since the start · graphics card ${card}`);
     }
   }
   if (!still) renderer.setAnimationLoop(draw);

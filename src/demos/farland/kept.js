@@ -1,6 +1,6 @@
 /** Paints pieces of land into the layers of a texture, once, and reads them from there. */
 import * as THREE from "three/webgpu";
-import { cameraViewMatrix, normalize, normalWorldGeometry, outputStruct, positionWorld, texture, uniform, uv, vec2, vec4 } from "three/tsl";
+import { attribute, cameraViewMatrix, mix, normalize, normalWorldGeometry, outputStruct, positionGeometry, positionWorld, smoothstep, texture, uniform, uv, vec2, vec3, vec4 } from "three/tsl";
 import { groundAt } from "./ground.js";
 
 export class Kept {
@@ -68,12 +68,22 @@ export class Kept {
   }
 }
 
-/** The same light on both: only where color and normal come from differs. */
-export function landMaterial(from, tint) {
+/** How far from the eye the mounds are there as a shape, meters, and the eye itself. */
+export const [reach, eyeAt] = [uniform(70), uniform(new THREE.Vector3())];
+/** The share of that way where the mounds begin to sink. */
+const SINKS = 0.6;
+
+/** The same light on both: only where color and normal come from differs. A fine piece sinks into the coarse triangles far away. */
+export function landMaterial(from, tint, isFine = false) {
   const material = new THREE.MeshStandardNodeMaterial({ roughness: 1 });
   const { color, normal } = from();
   material.colorNode = color.mul(tint);
   material.normalNode = cameraViewMatrix.mul(vec4(normal, 0)).xyz.normalize();
+  if (isFine) {
+    const away = positionGeometry.xz.sub(eyeAt.xz).length();
+    const left = smoothstep(reach, reach.mul(SINKS), away);
+    material.positionNode = vec3(positionGeometry.x, mix(attribute("coarse", "float"), positionGeometry.y, left), positionGeometry.z);
+  }
   return material;
 }
 export const worked = () => groundAt(positionWorld.xz, normalize(normalWorldGeometry));
