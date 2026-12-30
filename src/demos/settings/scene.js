@@ -138,7 +138,8 @@ export async function startSettings(canvas, { forceWebGL = false, still = false,
     use(values);
     block.length = 0;
     tell();
-    return values;
+    // For the page: choosing a level moves the single settings, and changing one of them may leave the level.
+    return { ...values, level: levelOf(values) };
   }
   use(values);
   if (!still) renderer.setAnimationLoop(draw);

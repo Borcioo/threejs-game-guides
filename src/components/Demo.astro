@@ -4,7 +4,7 @@ import { Image } from "astro:assets";
 
 interface Props {
   /** A key of `DEMOS` below. */
-  name: "sea" | "clouds" | "depth" | "laying";
+  name: "sea" | "clouds" | "depth" | "laying" | "frames" | "map" | "settings";
   poster: ImageMetadata;
   /** What one sees, for people who can't see it. */
   label: string;
@@ -30,7 +30,8 @@ const { name, poster, label, loading, hint = "drag to look around" } = Astro.pro
   interface Demo {
     isWebGPU: boolean;
     pause(paused: boolean): void;
-    set(name: string, value: string | boolean): void;
+    /** A demo whose settings hang together gives back all of them, by name, and the controls follow. */
+    set(name: string, value: string | boolean): unknown;
   }
   /** Loaded when somebody starts them, so that a page costs nothing before. */
   const DEMOS: Record<string, (canvas: HTMLCanvasElement, options: { forceWebGL: boolean; onStatus(text: string): void }) => Promise<Demo>> = {
@@ -61,6 +62,18 @@ const { name, poster, label, loading, hint = "drag to look around" } = Astro.pro
       const { startLaying } = await import("../demos/laying/scene.js");
       return startLaying(canvas, options);
     },
+    async frames(canvas, options) {
+      const { startFrames } = await import("../demos/frames/scene.js");
+      return startFrames(canvas, options);
+    },
+    async map(canvas, options) {
+      const { startMap } = await import("../demos/map/scene.js");
+      return startMap(canvas, options);
+    },
+    async settings(canvas, options) {
+      const { startSettings } = await import("../demos/settings/scene.js");
+      return startSettings(canvas, options);
+    },
   };
 
   class GameDemo extends HTMLElement {
@@ -78,6 +91,7 @@ const { name, poster, label, loading, hint = "drag to look around" } = Astro.pro
         const value = range.insertAdjacentElement("afterend", document.createElement("output"))!;
         const tell = () => (value.textContent = range.value + (range.dataset.unit ?? ""));
         range.addEventListener("input", tell);
+        range.addEventListener("told", tell);
         tell();
       }
       start.addEventListener("click", async () => {
@@ -91,7 +105,14 @@ const { name, poster, label, loading, hint = "drag to look around" } = Astro.pro
           // `input` and not `change`, so that sliders work while they are dragged.
           controls.addEventListener("input", ({ target }) => {
             const { name, type, value, checked } = target as HTMLInputElement;
-            demo.set(name, type === "checkbox" ? checked : value);
+            const all = demo.set(name, type === "checkbox" ? checked : value);
+            if (!all || all instanceof Promise) return;
+            for (const [key, now] of Object.entries(all)) {
+              const control = controls.querySelector<HTMLInputElement | HTMLSelectElement>(`[name="${key}"]`);
+              if (!control || control.value === String(now)) continue;
+              control.value = String(now);
+              control.dispatchEvent(new Event("told"));
+            }
           });
           controls.addEventListener("click", ({ target }) => {
             if (target instanceof HTMLButtonElement) demo.set(target.name, true);
@@ -124,6 +145,6 @@ const { name, poster, label, loading, hint = "drag to look around" } = Astro.pro
   .controls :global(button) { padding: 0.2rem 0.7rem; border: 1px solid var(--sl-color-gray-5); border-radius: 0.25rem; background: var(--sl-color-bg); color: var(--sl-color-text); font: inherit; cursor: pointer; }
   .controls :global(input[type="range"]) { width: 7rem; accent-color: var(--sl-color-accent); }
   .controls :global(output) { min-width: 2.6rem; font-variant-numeric: tabular-nums; }
-  .status { margin: 0.6rem 0 0; min-height: 3.2em; font-size: 0.8rem; color: var(--sl-color-gray-3); font-variant-numeric: tabular-nums; }
+  .status { white-space: pre-line; margin: 0.6rem 0 0; min-height: 3.2em; font-size: 0.8rem; color: var(--sl-color-gray-3); font-variant-numeric: tabular-nums; }
   .status[hidden] { display: none; }
 </style>

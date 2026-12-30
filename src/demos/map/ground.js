@@ -4,7 +4,7 @@ import { Fn, mix, normalize, normalWorldGeometry, positionGeometry, positionWorl
 import { STEEPEST } from "./bake.js";
 import { CELL, COUNT, HALF } from "./island.js";
 
-/** The mesh takes every second height: 512 x 512 squares. */
+/** The mesh takes every second height: 512 x 512 squares, 25 m each. */
 const EVERY = 2;
 
 /** How many times higher than it is everything is drawn. */

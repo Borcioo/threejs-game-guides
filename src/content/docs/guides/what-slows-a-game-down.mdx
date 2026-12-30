@@ -1,0 +1,166 @@
+---
+title: What slows a three.js game down
+description: Find out whether the processor, the graphics card or something in between holds your three.js game back, and fix the four most common causes, in WebGPU and WebGL 2.
+sidebar:
+  label: What slows a game down
+---
+import { Aside, LinkButton } from "@astrojs/starlight/components";
+import FramesDemo from "../../../components/FramesDemo.astro";
+
+"It lags" has several causes, and the cure for one does nothing for another. Fewer objects don't help a graphics card that drowns in pixels. A lower resolution doesn't help a processor that hands over thousands of objects. So measure first. In the demo you can cause each problem yourself and watch which bar grows.
+
+<FramesDemo />
+
+Orange is the time of the processor, blue that of the graphics card, gray the whole frame. The line of text below says who sets the pace.
+
+You should know three.js. The code runs on three.js r188 with `WebGPURenderer`, on both of its backends.
+
+<LinkButton href="https://github.com/Borcioo/threejs-game-guides/tree/main/src/demos/frames" icon="github">Demo source</LinkButton>
+<LinkButton href="/threejs-game-guides/skills/threejs-frame-time.zip" variant="secondary" icon="download">Skill for Claude</LinkButton>
+
+## 1. Find out who is slow
+
+Processor and graphics card work side by side. The slower one sets the pace, and the other one waits.
+
+| What you see | What it means | What helps |
+|---|---|---|
+| Processor busy for most of the frame | too many objects, too much game logic | fewer draws, less work per frame |
+| Card busy for most of the frame | too many pixels, or too much work for each | smaller resolution, simpler shaders, less overdraw |
+| Neither is busy, still 60 fps | the screen sets the pace | nothing; you are done |
+| Mostly fast, now and then a long frame | something happens once: a new shader, a large upload, memory being cleaned up | do it earlier or in pieces |
+
+The processor's time is easy: `performance.now()` before and after your frame function. For the card, three.js has a timer:
+
+```js title="meter.js"
+import { GPUTimer } from "three/webgpu";
+
+const timer = new GPUTimer(renderer);
+timer.begin();
+renderer.render(scene, camera);
+timer.end().then((time) => console.log(time?.delta));   // milliseconds, or null
+```
+
+The answer comes a few frames later. It is `null` where the browser doesn't tell. Then there is a test without a timer: draw with half the resolution. If the game gets much faster, the card was the limit. If nothing changes, it is the processor.
+
+<Aside type="tip">
+Compare frame **times**, not frames per second. From 200 to 100 fps is 5 ms. From 60 to 50 fps is 3.3 ms. The first sounds like a disaster and the second doesn't, but the first change costs only half as much again.
+</Aside>
+
+### Four ways to fool yourself
+
+- **Measuring with vsync.** At 60 fps everything looks alike until it breaks. Look at the busy time, not at the gap between frames.
+- **Measuring once.** Other programs disturb you. Let the variants take turns, several times, and take the median.
+- **A card with little to do lowers its clock.** Half the work can then take just as long. Only compare at the same load, or keep the card busy.
+- **Averages.** Three long frames in a minute hardly change the average, and they are what people feel. Keep the longest frames, and where in the game they happened.
+
+## 2. Hand over fewer objects
+
+For every mesh, `WebGPURenderer` checks whether it is in sight, sorts it, updates its uniforms and issues a draw. That costs the processor the same whether the mesh has ten triangles or ten thousand.
+
+`InstancedMesh` draws many copies as one:
+
+```js title="stones.js"
+const mesh = new THREE.InstancedMesh(shape, material, stones.length);
+stones.forEach(({ matrix, color }, i) => {
+  mesh.setMatrixAt(i, matrix);
+  mesh.setColorAt(i, color);
+});
+mesh.computeBoundingSphere();
+```
+
+There is a catch. An `InstancedMesh` is one object, so it is in sight as a whole or not at all. With one for the whole world, the card also works on everything behind your back. Cut the world into squares, with one `InstancedMesh` each:
+
+| | Draws | Processor | Card | Triangles |
+|---|---|---|---|---|
+| 3,000 stones, one mesh each | 838 | 1.5 ms | 0.26 ms | 0.22 million |
+| 3,000 stones, one for all | 4 | 0.2 ms | 0.33 ms | 0.61 million |
+| 3,000 stones, one per square of 60 m | 29 | 0.2 ms | 0.26 ms | 0.29 million |
+| 10,000 stones, one mesh each | 2,710 | 5.3 ms | 0.39 ms | not noted |
+| 10,000 stones, one for all | 4 | 0.2 ms | 0.46 ms | 1.87 million |
+| 10,000 stones, one per square | 29 | 0.2 ms | 0.33 ms | 0.79 million |
+
+Measured with this demo at 1920 x 1080 on a Radeon RX 7900 XTX, WebGPU in Chromium on Windows. This is a fast computer. On a slow one, 5.3 ms become the whole frame.
+
+Different shapes with the same material fit into one `BatchedMesh`. Things that never move can be merged with `mergeGeometries`. In our game, a race went from 336 draws to 159 and a street from 326 to 144 this way.
+
+<Aside type="caution">
+In r188, `renderer.info.render.calls` counts on and on. The number for one frame is `drawCalls`. Indirect draws are not counted at all.
+</Aside>
+
+## 3. Give each pixel less to do
+
+A full HD picture has 2 million pixels, 4K has 8 million. Whatever your shader does, it does that often. Raise **Work per pixel** in the demo: the picture hardly changes, only the blue bar grows. On the card above, 4 layers of noise take 0.26 ms for the whole picture, 40 layers 0.85 ms, and 40 layers at half resolution 0.33 ms.
+
+What saved time in our game:
+
+- **Skip work that ends up multiplied by zero.** If snow lies on a tenth of the ground, don't read its textures on the rest. In TSL, `mix` and `select` work out both sides; only a real `If` skips. Read textures inside an `If` with `.grad()` or `.level()`, because the card can't choose a mip level there.
+- **Put noise into a texture.** Reading a small repeating texture of random values once was 0.35 to 0.75 ms faster at 4K than working out the same noise.
+- **Draw the ground last** among the solid things. Whatever stands in front of it then saves its shader. That was worth 0.7 to 1.9 ms at 4K for us, because our ground is the most expensive material. `renderOrder` is enough.
+- **Avoid tiny triangles.** Cards shade in blocks of 2 x 2 pixels. Triangles smaller than that make the shader run several times for each pixel. We counted 2.5 to 2.9 runs per pixel, and 1.6 to 2.3 after making flat ground coarser.
+
+What did not help us: drawing the depth of the scene first, in a pass of its own. It cost as much as it saved.
+
+Resolution is the strongest lever of all. How to use it without a blurred picture is in [Graphics settings](/threejs-game-guides/guides/graphics-settings/).
+
+## 4. Send less
+
+Everything that changes has to be copied to the card. `needsUpdate = true` sends the **whole** buffer, even if one number changed. The tumbleweeds in the demo are 60 copies in a buffer with room for 60,000. Sending all of it means 3.84 MB per frame, and the processor's time grew from 0.2 to 1.2 ms. Sending what changed means 4 KB:
+
+```js title="uploads.js"
+instanceMatrix.clearUpdateRanges();
+instanceMatrix.addUpdateRange(0, 16 * MOVING);   // numbers, not copies: 16 for each matrix
+instanceMatrix.needsUpdate = true;
+```
+
+Three traps that we fell into:
+
+- **Ranges stay.** Ones that were added before the first upload are still there at the next change. Call `clearUpdateRanges()` before you add new ones.
+- **`setUsage(DynamicDrawUsage)` sends the buffer every frame** in the WebGPU renderer, whether or not something changed, and again for the shadow pass. Leave it away on what uses `needsUpdate`.
+- **You don't see any of it** in `renderer.info`. The demo hooks into `device.queue.writeBuffer` and `gl.bufferSubData` and counts the bytes. That takes 20 lines and finds such mistakes in minutes: see `watchUploads` in `meter.js`.
+
+## 5. No long frames in the middle of the game
+
+Switch off **Prepare first** and press **New thing**. Its shader is made at that moment. On our computer, the page itself was busy for 5 to 6 ms, but the frame came about 70 ms late, because the browser was still compiling. Prepared, the longest frame took 0.6 ms.
+
+```js title="surprise.js"
+await renderer.compileAsync(thing, camera, scene);
+scene.add(thing);
+```
+
+Pass the scene as well. Lights and fog are part of the shader; without them you prepare a different one.
+
+For a whole game it is easier to draw everything once while the loading screen is up: put each kind of thing before the camera, also those that are hidden or out of sight, and render a frame or two. That way their textures and buffers are on the card, too. Don't forget the shadow pass, which has shaders of its own.
+
+Other sources of long frames that we found:
+
+- **Many things at once.** Spread the work: build one piece of the world per frame, and send large textures row by row.
+- **New lights.** Adding a light changes the shader of every lit material. Keep it in the scene with intensity 0.
+- **Garbage.** Objects made in the frame loop have to be cleaned up at some point. Keep vectors and matrices and reuse them.
+- **Physics.** In Rapier, removing a rigid body goes through all colliders. Move bodies out of the way and reuse them.
+
+## In which order
+
+1. Measure, on the weakest computer that you care about, in the scene that is worst.
+2. Is the processor the limit? Count draws, then look at your own code in the browser's profiler.
+3. Is it the card? Halve the resolution. If that helps, look at pixels: shaders, transparency, shadows. If it doesn't, look at triangles.
+4. Are there single long frames? Count uploads and new shaders in exactly those frames.
+5. Change one thing, measure again. Undo it if nothing got faster.
+
+The last step is the hardest. Several of our own ideas saved nothing, and some made it slower.
+
+## Limits of these numbers
+
+They come from one fast desktop card. We have not measured phones, laptops or cards of other makers. Trust the direction, not the milliseconds. That is why the demo has a meter: open it on your own device.
+
+Browsers round time. Chrome gives `performance.now()` in steps of 0.1 ms unless the page is isolated, and here the card's time came in steps of 0.066 ms.
+
+## Use it with a coding agent
+
+The [skill](/threejs-game-guides/skills/threejs-frame-time.zip) holds these rules and the demo's source files. For Claude Code, unzip it into `~/.claude/skills/`. In the Claude app, upload the zip where you manage skills. Then ask it to find out what slows your game down.
+
+## Sources
+
+- [three.js](https://github.com/mrdoob/three.js), MIT: `GPUTimer`, `compileAsync`, update ranges, read in the source of r188.
+- Our own measurements in a desert racing game that runs in the browser.
+
+The code of this guide is under the [MIT license](https://github.com/Borcioo/threejs-game-guides/blob/main/LICENSE). Made by Borcioo with Claude.

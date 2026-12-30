@@ -41,10 +41,7 @@ function shapeAt(x, z) {
   const range = smooth(2300, 300, Math.abs(z + 1150 + 0.35 * x)) * smooth(300, 2100, inland);
   const cone = Math.max(0, 1 - Math.hypot(x - 2350, z - 1500) / 1350);
   const crater = 520 * cone ** 1.7 - 330 * smooth(0.8, 1, cone);
-  // Crests across the wind, each bent in its own way.
-  const wave = (((x + 0.35 * z) / 360 + 0.9 * noise(x / 420, z / 420)) % 1 + 1) % 1;
-  const dunes = smooth(1250, 500, Math.hypot(x + 250, 0.9 * (z - 2350))) * 15 * (wave < 0.72 ? smooth(0, 0.72, wave) : smooth(1, 0.72, wave)) * (0.5 + noise(x / 330 + 2, z / 330));
-  return beach + hills + range * 760 * ridges(x / 2300 + 4.4, z / 2300 + 2.1) + crater + dunes;
+  return beach + hills + range * 760 * ridges(x / 2300 + 4.4, z / 2300 + 2.1) + crater;
 }
 export function makeHeights() {
   const heights = new Float32Array(COUNT * COUNT);
@@ -66,7 +63,7 @@ export const PLACES = [
   { id: "pass", name: "High pass", at: [-500, -900], away: 3600, yaw: 0.35 },
   { id: "crater", name: "Crater", at: [2350, 1500], away: 3900, yaw: 0.55 },
   { id: "camp", name: "North camp", at: [900, -2900], away: 3800, yaw: -0.3, pitch: 1 },
-  { id: "dunes", name: "Dune field", at: [-300, 2300], away: 3000, yaw: 0.1 },
+  { id: "plain", name: "South plain", at: [-300, 2300], away: 3000, yaw: 0.1 },
 ];
 /** Points that the route goes through. */
 export const ROUTE = [[-3200, 1400], [-2500, 700], [-1900, 100], [-1250, -350], [-600, -850], [-150, -1500], [250, -2250], [900, -2850], [1700, -2300], [2050, -1500], [1750, -500], [1500, 400], [1000, 1300], [300, 1900], [-400, 2300], [-1300, 2100], [-2200, 1800]];

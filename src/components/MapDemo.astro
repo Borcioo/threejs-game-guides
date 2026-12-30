@@ -1,0 +1,14 @@
+---
+import poster from "../assets/map/demo.jpg";
+import Demo from "./Demo.astro";
+---
+
+<Demo name="map" poster={poster} label="Live demo: an island as a small model with mountains, woods, a harbor and an orange route. Drag to move, wheel to zoom." loading="Making an island and its light…" hint="drag to move, wheel to zoom, right button to turn">
+  <label>Go to <select name="place"><option value="whole">Whole island</option><option value="harbor">Harbor</option><option value="pass">High pass</option><option value="crater">Crater</option><option value="camp">North camp</option><option value="plain">South plain</option></select></label>
+  <label>Heights <input type="range" name="raised" min="1" max="3" step="0.1" value="1.8" data-unit=" x" /></label>
+  <label>Blur <input type="range" name="blur" min="0" max="150" step="5" value="100" data-unit=" %" /></label>
+  <label><input type="checkbox" name="large" checked /> Oversized trees and houses</label>
+  <label><input type="checkbox" name="fine" checked /> Fine relief</label>
+  <label><input type="checkbox" name="route" checked /> Route</label>
+  <label><input type="checkbox" name="still" checked /> Draw only when something changes</label>
+</Demo>

@@ -10,6 +10,9 @@ Hands-on guides to graphics techniques for three.js games, with WebGPU and TSL. 
 | [Clouds and haze](https://borcioo.github.io/threejs-game-guides/guides/clouds-and-haze/) | [`src/demos/clouds`](src/demos/clouds) | [`skills/threejs-clouds-and-haze`](skills/threejs-clouds-and-haze/SKILL.md) |
 | [Rivers and roads](https://borcioo.github.io/threejs-game-guides/guides/rivers-and-roads/) | [`src/demos/laying`](src/demos/laying) | [`skills/threejs-rivers-and-roads`](skills/threejs-rivers-and-roads/SKILL.md) |
 | [Depth in flat textures](https://borcioo.github.io/threejs-game-guides/guides/texture-depth/) | [`src/demos/depth`](src/demos/depth) | [`skills/threejs-texture-depth`](skills/threejs-texture-depth/SKILL.md) |
+| [What slows a game down](https://borcioo.github.io/threejs-game-guides/guides/what-slows-a-game-down/) | [`src/demos/frames`](src/demos/frames) | [`skills/threejs-frame-time`](skills/threejs-frame-time/SKILL.md) |
+| [A 3D map as a miniature](https://borcioo.github.io/threejs-game-guides/guides/map-as-a-miniature/) | [`src/demos/map`](src/demos/map) | [`skills/threejs-miniature-map`](skills/threejs-miniature-map/SKILL.md) |
+| [Graphics settings](https://borcioo.github.io/threejs-game-guides/guides/graphics-settings/) | [`src/demos/settings`](src/demos/settings) | [`skills/threejs-graphics-settings`](skills/threejs-graphics-settings/SKILL.md) |
 
 ## Tools
 

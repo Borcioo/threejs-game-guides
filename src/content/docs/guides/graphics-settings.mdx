@@ -1,0 +1,221 @@
+---
+title: Graphics settings for a three.js game
+description: Levels, resolution, FXAA, MSAA, TAAU and FSR 1, wires that stay whole, and changing everything without a reload, in WebGPU and TSL, with measured costs.
+sidebar:
+  label: Graphics settings
+---
+import { Image } from "astro:assets";
+import { Aside, LinkButton } from "@astrojs/starlight/components";
+import SettingsDemo from "../../../components/SettingsDemo.astro";
+import none from "../../../assets/settings/none.jpg";
+import fxaa from "../../../assets/settings/fxaa.jpg";
+import msaa from "../../../assets/settings/msaa.jpg";
+import taau from "../../../assets/settings/taau50.jpg";
+import stretch from "../../../assets/settings/stretch50.jpg";
+import fsr from "../../../assets/settings/fsr50.jpg";
+import wires from "../../../assets/settings/taau50-wires.jpg";
+import wide from "../../../assets/settings/taau50wide-wires.jpg";
+
+A browser game runs on everything from an office laptop to a gaming PC, and you don't choose which. Settings are what lets one build serve both. This guide shows which ones are worth having, how to change them while the game runs, and what each really saved when we measured.
+
+<SettingsDemo />
+
+Pick a level or mix your own. **Zoom in** shows single pixels. **Measure all levels** tells what each costs on your device.
+
+You should know three.js materials and a little TSL. The code runs on three.js r188.
+
+<LinkButton href="https://github.com/Borcioo/threejs-game-guides/tree/main/src/demos/settings" icon="github">Demo source</LinkButton>
+<LinkButton href="/threejs-game-guides/skills/threejs-graphics-settings.zip" variant="secondary" icon="download">Skill for Claude</LinkButton>
+
+## Settings only help the graphics card
+
+Say this to your players, or they will be disappointed. If the **processor** is the limit, a lower resolution changes nothing. In our game, not one picture setting changed the processor's time by more than the noise. [What slows a game down](/threejs-game-guides/guides/what-slows-a-game-down/) shows how to tell the two apart.
+
+## 1. A level is a set of values, nothing more
+
+```js title="settings.js"
+export const LEVELS = {
+  ultra:  { scale: 100, smoothing: "msaa", shadows: 4096, grass: 100 },
+  high:   { scale: 100, smoothing: "msaa", shadows: 2048, grass: 70 },
+  medium: { scale: 100, smoothing: "fxaa", shadows: 2048, grass: 50 },
+  low:    { scale: 67,  smoothing: "taau", shadows: 1024, grass: 40 },
+  lowest: { scale: 50,  smoothing: "taau", shadows: 0,    grass: 20 },
+};
+```
+
+Store the single values, never the name of the level. Work the name out by comparing, and show "Own mix" if nothing fits. Otherwise the menu says *Low* while the shadows are on *Ultra*.
+
+Your highest level should be the picture you designed. New effects start switched off, and nobody's game gets slower with an update.
+
+## 2. Resolution: draw smaller, show full size
+
+Cost grows with the number of pixels. At 67 % per side, 45 % of them are left; at 50 %, a quarter. Leave the canvas at the size of the screen, so that text and menus stay sharp, and only draw the **scene** smaller:
+
+```js title="picture.js"
+const drawn = pass(scene, camera, { samples: smoothing === "msaa" ? 4 : 0 });
+drawn.setResolutionScale(share);
+```
+
+Then something has to make it large again. That is where the picture is won or lost.
+
+<div class="pair not-content">
+  <figure><Image src={stretch} alt="A lattice tower of a wind pump, blurred and full of gaps" /><figcaption>50 %, stretched</figcaption></figure>
+  <figure><Image src={fsr} alt="The same tower with sharper edges, but the same gaps" /><figcaption>50 %, FSR 1</figcaption></figure>
+  <figure><Image src={taau} alt="The same tower with all of its struts; the turning wheel is frayed" /><figcaption>50 %, TAAU</figcaption></figure>
+  <figure><Image src={msaa} alt="The same tower drawn at full size" /><figcaption>100 %, MSAA, for comparison</figcaption></figure>
+</div>
+
+**Stretching** makes everything soft. **FSR 1** finds edges and sharpens them, but it only knows the current frame, so a strut that fell between two pixels stays lost. **TAAU** moves the camera by a fraction of a pixel in each frame and joins the frames. After a while, it has seen the struts that a single frame misses.
+
+The price of TAAU is motion. Frames are joined along a velocity for each pixel, and where that is missing or wrong, things smear. The frayed wheel above is the worst case: these pictures were taken at about one frame per second, so it had jumped far between two frames.
+
+### Order matters
+
+FSR 1 and FXAA look for edges in the picture as the eye sees it. They want colors **after** tone mapping. TAAU wants them before.
+
+```js title="picture.js"
+pipeline.outputColorTransform = false;            // done by hand, so not twice
+let picture = rtt(renderOutput(drawn), null, null, { resolutionScale: share, type: THREE.UnsignedByteType });
+if (smoothing === "fxaa") picture = rtt(fxaa(picture), null, null, { resolutionScale: share, type: THREE.UnsignedByteType });
+if (upscaler === "fsr1") picture = fsr1(picture, 0.4);
+```
+
+Without its own `resolutionScale`, the step in between is as large as the screen, and you save much less than you think.
+
+### Tell the textures
+
+With fewer pixels, the card chooses coarser mip levels. After upscaling, the ground looks washed out although the detail exists. Shift the level by as much as the picture is smaller:
+
+```js title="scene.js"
+mipBias.value = Math.log2(scale) - (smoothing === "taau" ? 0.7 : 0);
+```
+
+```js title="world.js"
+texture(picture, uv).bias(mipBias)
+```
+
+TAAU can take a bit more, because it averages. AMD suggests a whole level more for its temporal upscaler. On our gravel, that shimmered while driving, so we stopped at about 0.6 to 0.7. Try it in motion, not on a still picture.
+
+## 3. Smoothing edges
+
+<div class="pair not-content">
+  <figure><Image src={none} alt="Tower with stair-stepped struts" /><figcaption>None</figcaption></figure>
+  <figure><Image src={fxaa} alt="Tower with slightly softened struts" /><figcaption>FXAA</figcaption></figure>
+</div>
+
+| | Good at | Bad at |
+|---|---|---|
+| FXAA | cheap, works everywhere | thin things: it smooths what is there and can't bring back what is missing |
+| MSAA 4x | edges, calm while moving | costs memory and time; doesn't help shimmering inside a surface |
+| TAAU | everything that stands still, and it upscales in the same step | fast motion, things without velocity |
+
+### Wires that don't break
+
+A cable of 4 cm in 60 m distance is thinner than a pixel. Some pixels hit it, others don't, and it turns into dashes. No filter repairs that, since the information isn't there.
+
+But you can keep it from happening. Let the vertex shader make a rod at least one drawn pixel wide:
+
+```js title="world.js"
+const pixel = away.mul(2).div(cameraProjectionMatrix.element(int(1)).y.mul(drawnLines));  // meters
+return spine.add(out.mul(max(1, float(0.5).mul(pixel).div(out.length()))));
+```
+
+`spine` is the middle of the rod beside each corner, stored as an attribute. `out` is the way from there to the corner.
+
+<div class="pair not-content">
+  <figure><Image src={wires} alt="Power lines broken into dashes" /><figcaption>50 %, TAAU: cables as thin as they are</figcaption></figure>
+  <figure><Image src={wide} alt="The same power lines without gaps" /><figcaption>At least one drawn pixel wide</figcaption></figure>
+</div>
+
+Do it only for things made of rods: antennas, ropes, fences, masts. And give the shadow pass the original shape with `castShadowPositionNode`. The sun has a camera of its own; ours turned fence wires into a black band on the ground.
+
+## 4. Change it while the game runs
+
+Nobody tries out settings if each one means a reload. What a change needs differs:
+
+| Change | What to do | Cost |
+|---|---|---|
+| Resolution | `setResolutionScale` on the passes | new textures, no new shader |
+| Amount of grass | `mesh.count` | nothing |
+| Size of the shadow map | `shadow.mapSize.setScalar()` | three.js makes it anew |
+| Shadows off | `shadow.intensity = 0` and `shadow.autoUpdate = false` | nothing |
+| Smoothing, upscaler | a new pipeline; dispose of the old one | a short stop |
+
+The row about shadows is worth a second look. Setting `castShadow = false` changes the shader of **every** lit material, and all of them are compiled again. With intensity 0 the shaders stay, and with `autoUpdate` off the shadow pass isn't drawn.
+
+If grass is strewn in random order, a smaller `count` thins it out evenly.
+
+## 5. What each setting saved
+
+Measured with this demo on a Radeon RX 7900 XTX, WebGPU, time of the card for a frame. The first pair of columns is the scene as it is, with a cheap ground. The second has **Heavy ground** switched on, which comes closer to a game with layered terrain.
+
+| | Light, 1080p | Light, 4K | Heavy, 1080p | Heavy, 4K |
+|---|---|---|---|---|
+| Ultra | 1.05 ms | 1.70 ms | 1.51 ms | 3.4 ms |
+| High | 0.72 | 1.31 | 1.18 | 3.0 |
+| Medium | 0.5 | 0.98 | 0.92 | 2.5 |
+| Low | 0.52 | **1.25** | 0.7 | 2.0 |
+| Lowest | 0.39 | 0.98 | 0.46 | 1.4 |
+
+Look at *Low* at 4K in the light scene: it is **slower** than *Medium*, with less than half of the pixels. TAAU itself costs time for each pixel of the screen, and it can only win back what the scene costs per pixel. If your pixels are cheap, upscaling makes the game slower. Measure before you offer it as a performance option.
+
+Single changes, starting from *Ultra*:
+
+| | Light, 4K | Heavy, 4K |
+|---|---|---|
+| Everything on | 1.70 ms | 3.4 ms |
+| No grass | 0.85 | 2.6 |
+| No shadows | 1.31 | 3.3 |
+| No smoothing instead of MSAA | 1.11 | 2.7 |
+| FXAA instead of MSAA | 1.38 | 2.9 |
+| TAAU at 100 % | 1.90 | 3.5 |
+| TAAU at 67 % | 1.64 | 2.4 |
+| TAAU at 50 % | 1.51 | 1.9 |
+
+For comparison, our game, where the ground is far more expensive still. At the start of a race at 4K, *Ultra* took 9.6 ms, *High* 7.7, *Medium* 6.8, *Low* 3.2 and *Lowest* 2.2. Resolution and smoothing saved the most by far. View distance brought next to nothing, although it is the first thing many players turn down.
+
+## 6. Which level to start with
+
+Don't ask a new player, and don't guess from the name of the browser. Three ways, from simple to exact:
+
+1. **By the name of the card.** `adapter.info` tells vendor and architecture in WebGPU. It is rough, but it is there before the first frame.
+2. **By measuring.** Draw a fixed scene with each level and take the highest that leaves the card some rest. The demo does this in a few seconds. Let the levels take **turns**, and use the median: whatever else the computer is doing then hits all of them alike.
+3. **While playing.** Lower the resolution when the card can't keep up, and raise it slowly again.
+
+For the third, look at how busy the *card* is, not at the frame rate. If the processor is slow, a blurred picture helps nobody:
+
+```js title="settings.js"
+if (busy > 0.92) share = Math.max(0.5, share * 0.88);
+else if (busy < 0.62 && ++calm >= 4) [share, calm] = [Math.min(1, share * 1.07), 0];
+```
+
+Faster down than up, with a gap between both limits. Otherwise it swings forever. We leave this off by default: some players notice each change, and it hides problems from us.
+
+Only choose for players who have never touched the settings. Their own choice is theirs, after an update too.
+
+## Traps
+
+- **Everything is twice as bright or pale:** the output step ran twice. Switch off `outputColorTransform` if you use `renderOutput`.
+- **TAAU smears what follows the camera,** like the player's own car. The node treats the world as still when it compares depths. Our game has its own version for that reason.
+- **FSR 1 makes dots of noise sharper.** It needs a smoothed picture. Use at least FXAA below it.
+- **The first frames after a change are slow.** Leave them out when you measure. The demo skips 12.
+- **Too long a memory.** We joined 24 to 40 frames at first; sand turned to mush while driving. About 5 frames are enough where something moves, all of them where it stands still.
+
+<Aside type="note">
+We left out frame generation, screen-space reflections and screen-space global illumination. A page gets one turn per refresh of the screen and one queue to the card, so a frame put in between would wait behind the next real one. The other two cost more than they add to a sunny desert. DLSS isn't available to web pages.
+</Aside>
+
+## Limits of these numbers
+
+One fast desktop card. Weak ones have less memory bandwidth, so MSAA and large shadow maps probably cost them more in proportion; we have not measured that. The pictures were drawn by a software renderer, which gives the same edges as a card. Times come from the real card.
+
+## Use it with a coding agent
+
+The [skill](/threejs-game-guides/skills/threejs-graphics-settings.zip) holds these rules and the demo's source files. For Claude Code, unzip it into `~/.claude/skills/`. In the Claude app, upload the zip where you manage skills. Then ask for settings in your own game.
+
+## Sources
+
+- AMD, [FidelityFX Super Resolution 1](https://gpuopen.com/fidelityfx-superresolution/) and [FSR 2](https://gpuopen.com/fidelityfx-superresolution-2/): where they belong in a frame, and the mip bias.
+- [three.js](https://github.com/mrdoob/three.js), MIT: `FSR1Node`, `FXAANode`, `TAAUNode`.
+
+The code of this guide is under the [MIT license](https://github.com/Borcioo/threejs-game-guides/blob/main/LICENSE). Made by Borcioo with Claude.

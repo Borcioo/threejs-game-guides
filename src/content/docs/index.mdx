@@ -3,26 +3,14 @@ title: three.js game guides
 description: Hands-on guides to graphics techniques for three.js games, with WebGPU and TSL.
 template: splash
 hero:
-  tagline: How the graphics of a browser game are made, one technique at a time. Every guide has a live demo, its source code, and a skill for your coding agent.
+  tagline: How the graphics of a browser game are made, one technique at a time. Every guide comes with a skill for your coding agent, and most have a live demo with its source code.
   image:
     file: ../../assets/sea/after.jpg
     alt: Waves roll onto a sandy beach, seen from the air, with the sun on the water
   actions:
-    - text: "Read: a realistic sea"
-      link: /threejs-game-guides/guides/realistic-sea/
+    - text: "Start: what slows a game down"
+      link: /threejs-game-guides/guides/what-slows-a-game-down/
       icon: right-arrow
-    - text: "Read: clouds and haze"
-      link: /threejs-game-guides/guides/clouds-and-haze/
-      icon: right-arrow
-      variant: secondary
-    - text: "Read: rivers and roads"
-      link: /threejs-game-guides/guides/rivers-and-roads/
-      icon: right-arrow
-      variant: secondary
-    - text: "Read: depth in flat textures"
-      link: /threejs-game-guides/guides/texture-depth/
-      icon: right-arrow
-      variant: secondary
     - text: "Try: engine sound maker"
       link: /threejs-game-guides/engine-sound/
       icon: right-arrow
@@ -32,3 +20,21 @@ hero:
       variant: minimal
       icon: github
 ---
+import { CardGrid, LinkCard } from "@astrojs/starlight/components";
+
+## Make it fast
+
+<CardGrid>
+  <LinkCard title="What slows a game down" href="/threejs-game-guides/guides/what-slows-a-game-down/" description="Processor, graphics card, uploads or single long frames: find out which, then fix it." />
+  <LinkCard title="Graphics settings" href="/threejs-game-guides/guides/graphics-settings/" description="Levels, upscaling and smoothing, changed while the game runs, with measured costs." />
+</CardGrid>
+
+## Make it look good
+
+<CardGrid>
+  <LinkCard title="A 3D map as a miniature" href="/threejs-game-guides/guides/map-as-a-miniature/" description="The world of your game as a small model with baked light and oversized trees." />
+  <LinkCard title="A realistic sea" href="/threejs-game-guides/guides/realistic-sea/" description="Waves, breaking crests, a beach and reflections." />
+  <LinkCard title="Clouds and haze" href="/threejs-game-guides/guides/clouds-and-haze/" description="Cheap clouds with shadows, and air that shows distance." />
+  <LinkCard title="Rivers and roads" href="/threejs-game-guides/guides/rivers-and-roads/" description="Lay them into terrain by script, with bends, fords and bridges." />
+  <LinkCard title="Depth in flat textures" href="/threejs-game-guides/guides/texture-depth/" description="Stones and rock that stand out of a flat polygon." />
+</CardGrid>
