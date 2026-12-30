@@ -6,7 +6,8 @@ import Demo from "./Demo.astro";
 <Demo name="grass" poster={poster} label="Live demo: a walk over a meadow. Real blades stand around the camera only, the hills behind are painted by a shader." loading="Growing grass…" hint="tick the box to see which blades are real">
   <label><input type="checkbox" name="marks" /> Paint real blades orange</label>
   <label>Behind them <select name="far"><option value="shader">Grass shader</option><option value="flat">One green</option><option value="bare">Bare earth</option></select></label>
-  <label><input type="checkbox" name="depth" checked /> Depth between the tufts</label>
+  <label><input type="checkbox" name="depth" checked /> Blades in the shader</label>
+  <label><input type="checkbox" name="fringe" checked /> A few real ones far away</label>
   <label>Real blades up to <input type="range" name="reach" min="10" max="120" step="5" value="40" data-unit=" m" /></label>
   <label><input type="checkbox" name="blades" checked /> Real blades</label>
   <label>View <select name="view"><option value="low">Walking</option><option value="high">From a tower</option><option value="down">Looking down</option></select></label>

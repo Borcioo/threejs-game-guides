@@ -22,7 +22,7 @@ export async function startGrass(canvas, { forceWebGL = false, still = false, on
   const ground = makeGround(blades.reach, isOn);
   scene.add(ground.mesh, blades.group);
 
-  const wish = { drive: true, view: "low" };
+  const wish = { drive: true, view: "low", fringe: true };
   const ways = { bare: 0, flat: 1, shader: 2 };
   const times = [];
   function set(name, value) {
@@ -60,7 +60,7 @@ export async function startGrass(canvas, { forceWebGL = false, still = false, on
     camera.lookAt(a, wish.view === "down" ? heightAt(x, z) - 14 : heightAt(a, b) + high * 0.35 + 1, b);
     camera.updateMatrixWorld();
     sight.setFromProjectionMatrix(both.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem);
-    const count = blades.follow(camera.position, sight, isOn.value === 1);
+    const count = blades.follow(camera.position, sight, isOn.value === 1, wish.fringe);
     const asks = waiting < 4;
     if (asks) timer.begin();
     renderer.render(scene, camera);
@@ -70,7 +70,7 @@ export async function startGrass(canvas, { forceWebGL = false, still = false, on
     }
     if (frame++ % 30 === 0) {
       const card = times.length > 20 ? `${[...times].sort((a, b) => a - b)[times.length >> 1].toFixed(2)} ms` : "not told yet";
-      onStatus(`${Math.round(count / 1000)},000 real blades in sight, none farther away than ${blades.reach.value} m · graphics card ${card}`);
+      onStatus(`${Math.round(count / 1000)},000 real blades in sight · graphics card ${card}`);
     }
   }
   if (!still) renderer.setAnimationLoop(draw);
