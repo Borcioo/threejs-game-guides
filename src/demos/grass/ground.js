@@ -13,6 +13,8 @@ const STEPS = 12;
 export const FINE = 0.012;
 /** Meters between two rows, and along one picture of 80 blades. */
 const GAP = 0.21;
+/** Gaps grow as the height does, or one would look between the rows at the ground. */
+const gapOf = (size) => size.pow(0.62).mul(GAP);
 export const WIDE = 2.2;
 /** Brings it to the brightness of real blades at the same place (`blades` up to 260 m against 10 m). */
 export const BRIGHT = 1.3;
@@ -44,16 +46,19 @@ export function makeGround(reach, blades) {
   /** A flat look would pass over all rows before it is down in the grass. Then only every second row stands there, or every fourth ... This is the power of two. */
   const skipAt = (size) => {
     const side = toEye.xz.div(steep.max(0.02));
-    return log2(max(abs(side.x), abs(side.y)).mul(tallOf(size)).div(size.mul(GAP)).mul(0.75 / STEPS).max(1));
+    return log2(max(abs(side.x), abs(side.y)).mul(tallOf(size)).div(gapOf(size)).mul(0.75 / STEPS).max(1));
   };
   const met = Fn(([size, skips]) => {
     const flat = toEye.xz.div(steep.max(0.02)); // meters aside for each meter down
     // Rows run along x or z: those that the look crosses more squarely.
     const isX = abs(toEye.x).greaterThan(abs(toEye.z));
-    const [forth, aside] = [select(isX, at.x, at.y), select(isX, at.y, at.x)];
+    const aside = select(isX, at.y, at.x);
     const [slope, drift] = [select(isX, flat.x, flat.y), select(isX, flat.y, flat.x)];
     const tall = tallOf(size);
-    const gap = size.mul(GAP).mul(skips).toVar();
+    const gap = gapOf(size).mul(skips).toVar();
+    // Rows wind a little. Straight ones look like a planted field on a slope that faces the eye.
+    const winds = texture(noise, at.div(size.pow(0.62).mul(26))).level(0).b.sub(0.5).mul(gapOf(size)).mul(5);
+    const forth = select(isX, at.x, at.y).add(winds);
     // From the ground back to where the look comes in at the tips; first row on that way.
     const inside = forth.add(slope.mul(tall));
     const way = sign(slope).negate();
