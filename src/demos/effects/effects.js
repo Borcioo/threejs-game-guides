@@ -46,7 +46,9 @@ export function makeEffects(renderer, scene, camera, sun, on, shutter) {
     short.maxDistance.value = 0.35;
     short.thickness.value = 0.06;
     short.quality.value = 0.4;
-    picture = vec4(picture.rgb.mul(short.getTextureNode().r.mul(0.55).add(0.45)), 1);
+    // It takes away sunlight, so only from what the sun shines on. By its brightness that is a guess; the light itself would know.
+    const lit = smoothstep(0.1, 0.4, luminance(picture.rgb));
+    picture = vec4(picture.rgb.mul(mix(1, short.getTextureNode().r.mul(0.65).add(0.35), lit)), 1);
   }
 
   // 2. Light in the air.
@@ -54,10 +56,10 @@ export function makeEffects(renderer, scene, camera, sun, on, shutter) {
   const facing = uniform(0);
   if (on.has("rays")) {
     // Only the bright part of the sky shines. What stands in front of it cuts pieces out, and the blur pulls those into stripes away from the sun.
-    const sky = step(vec4(drawn.getTextureNode("output").rgb.sub(1.1).max(0).mul(depth.r.greaterThanEqual(1).select(1, 0)).min(8), 1), { resolutionScale: 0.25 });
+    const sky = step(vec4(drawn.getTextureNode("output").rgb.sub(1.7).max(0).mul(depth.r.greaterThanEqual(1).select(1, 0)).min(20), 1), { resolutionScale: 0.25 });
     const stripes = step(radialBlur(sky, { center: place, count: int(32), decay: float(0.97), weight: float(1), exposure: float(1.6) }), { resolutionScale: 0.25 });
     const near = exp(screenUV.sub(place).mul(vec2(1.6, 1)).length().mul(-1.6));
-    picture = vec4(picture.rgb.add(stripes.rgb.mul(near).mul(facing).mul(0.6)), 1);
+    picture = vec4(picture.rgb.add(stripes.rgb.mul(near).mul(facing).mul(0.9)), 1);
   }
 
   // 3. What the lens and the shutter do.
