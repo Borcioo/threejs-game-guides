@@ -2,6 +2,7 @@
 import * as THREE from "three/webgpu";
 import { measure } from "./costs.js";
 import { makePicture, needsNew } from "./picture.js";
+import { tuning } from "./steady.js";
 import { Adapt, levelOf, LEVELS, suggest } from "./settings.js";
 import { drawnLines, LAP, makeWorld, mipBias, thinnest, work } from "./world.js";
 
@@ -27,7 +28,8 @@ export async function startSettings(canvas, { forceWebGL = false, still = false,
 
   let values = { ...LEVELS.ultra, upscaler: "fsr1", isSteady: true };
   const adapt = new Adapt();
-  const wish = { drive: true, adapt: false };
+  /** `finer`: mip levels below what the resolution asks for, when frames are joined. */
+  const wish = { drive: true, adapt: false, finer: 0.7 };
   let picture = null;
   let used = null;
   function use(next) {
@@ -38,7 +40,7 @@ export async function startSettings(canvas, { forceWebGL = false, still = false,
       picture = makePicture(renderer, scene, camera, now);
     } else if (used.scale !== now.scale) picture.rescale(now.scale);
     // As for the pixels that are shown. Joined pictures each look at another spot of a pixel, so they take a little more.
-    mipBias.value = Math.log2(now.scale / 100) - (now.smoothing === "taau" ? 0.7 : 0);
+    mipBias.value = Math.log2(now.scale / 100) - (now.smoothing === "taau" ? wish.finer : 0);
     if (used?.shadows !== now.shadows) {
       // The light stays a light with a shadow, or every material would need another shader. Without one it is just never dark.
       sun.shadow.intensity = now.shadows ? 1 : 0;
@@ -129,6 +131,8 @@ export async function startSettings(canvas, { forceWebGL = false, still = false,
     if (name === "weigh") return void weigh();
     if (name === "level") values = value === "own" ? values : { ...values, ...LEVELS[value] };
     else if (name === "work") work.value = value ? 400 : 0;
+    else if (name in tuning) tuning[name].value = Number(value);
+    else if (name === "finer") wish.finer = Number(value);
     else if (name === "wires") thinnest.value = value ? 0.5 : 0;
     else if (name === "drive" || name === "adapt") {
       wish[name] = value;

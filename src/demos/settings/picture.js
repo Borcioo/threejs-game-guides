@@ -5,7 +5,7 @@ import { fsr1 } from "three/addons/tsl/display/FSR1Node.js";
 import { fxaa } from "three/addons/tsl/display/FXAANode.js";
 import { sharpen } from "three/addons/tsl/display/SharpenNode.js";
 import { taau } from "three/addons/tsl/display/TAAUNode.js";
-import { steady } from "./steady.js";
+import { steady, tuning } from "./steady.js";
 
 /** `values`: `scale` in percent, `smoothing` ("none", "fxaa", "msaa", "taau") and `upscaler` ("stretch" or "fsr1", for all but "taau"). */
 export function makePicture(renderer, scene, camera, { scale, smoothing, upscaler, isSteady = true }) {
@@ -33,7 +33,7 @@ export function makePicture(renderer, scene, camera, { scale, smoothing, upscale
     if (isSteady) steady(joined, moves);
     pipeline.outputColorTransform = false;
     // What joining has softened is sharpened a little, in the colors of the screen.
-    pipeline.outputNode = isSteady ? large(sharpen(large(rtt(renderOutput(joined), null, null, { type: THREE.UnsignedByteType })), 0.6)) : renderOutput(joined);
+    pipeline.outputNode = isSteady ? large(sharpen(large(rtt(renderOutput(joined), null, null, { type: THREE.UnsignedByteType })), tuning.sharpness)) : renderOutput(joined);
   } else {
     // FXAA and FSR 1 want the colors as the screen gets them. So the output step comes first, and must not come twice.
     pipeline.outputColorTransform = false;

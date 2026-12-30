@@ -2,10 +2,18 @@
  * TAAU of three.js joins 40 frames, and moves the old picture along by reading it between its pixels. Standing still that is perfect. While one drives,
  * each of the 40 reads blurs a little more, until gravel is mush. Three changes keep it sharp in motion.
  */
-import { float, Fn, floor, mix, screenUV, smoothstep, textureSize, vec2, vec4 } from "three/tsl";
+import { float, Fn, floor, mix, screenUV, select, smoothstep, textureSize, uniform, vec2, vec4 } from "three/tsl";
 
-/** Weight of the newest frame. 0.05 joins about 20 frames, 0.3 about 5. */
-const [STILL, MOVING] = [0.05, 0.3];
+/** What can be tuned while it runs. A game would have these as fixed numbers. */
+export const tuning = {
+  /** Weight of the newest frame where nothing moves, and where something does. 0.05 joins about 20 frames, 0.3 about 5. */
+  still: uniform(0.05),
+  moving: uniform(0.3),
+  /** 1: the last picture is read along a curve, 0: straight between its pixels, as three.js does it. */
+  curve: uniform(1),
+  /** For three.js 0 is the strongest and 2 the weakest. */
+  sharpness: uniform(0.6),
+};
 
 /** Reads the last picture along a curve through 4 x 4 pixels (Catmull-Rom) instead of a straight line through 2 x 2: that hardly blurs. Five reads do it. */
 function readsAlongCurve(history) {
@@ -38,7 +46,7 @@ function readsAlongCurve(history) {
     // The curve can swing below 0 beside something bright.
     return sum.div(weights).max(0);
   });
-  history.sample = (uv) => curve(uv);
+  history.sample = (uv) => select(tuning.curve.greaterThan(0.5), curve(uv), sample.call(history, uv));
 }
 
 /** Changes a node made by `taau()`, before its first frame. `velocity`: the texture that it got as well. */
@@ -47,6 +55,6 @@ export function steady(node, velocity) {
   readsAlongCurve(node._historyTextureNode);
   // Where a spot moves by half a drawn pixel or more, few frames are joined. The node only multiplies with this, so it may differ from pixel to pixel.
   const moved = velocity.sample(screenUV).xy.mul(vec2(textureSize(velocity, 0))).mul(0.5).length();
-  node.currentFrameWeight = mix(float(STILL), float(MOVING), smoothstep(0.05, 0.5, moved));
+  node.currentFrameWeight = mix(tuning.still, tuning.moving, smoothstep(0.05, 0.5, moved));
   return node;
 }
