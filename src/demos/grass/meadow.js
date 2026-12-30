@@ -40,6 +40,51 @@ function makeNoise(size = 256) {
 }
 export const noise = makeNoise();
 
+/**
+ * A row of blades seen from the side, 64 in a picture, with smaller sizes made by hand.
+ * r: how much of the texel is covered; g: how bright the blade is there. Rows share it, each shifted by its own amount.
+ */
+function makeRow(wide = 512, high = 64, blades = 80) {
+  let seed = 11;
+  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const [cover, tone] = [new Float32Array(wide * high), new Float32Array(wide * high)];
+  for (let i = 0; i < blades; i++) {
+    const [foot, tall, lean, thick, own] = [random() * wide, 0.45 + 0.55 * random() ** 0.7, (random() - 0.35) * 26, 2.2 + 1.6 * random(), 0.72 + 0.56 * random()];
+    for (let y = 0; y < tall * high; y++) {
+      const share = y / (tall * high);
+      const [middle, half] = [foot + lean * share * share, thick * (1 - share ** 1.6) + 0.35];
+      for (let x = Math.floor(middle - half - 1); x <= middle + half + 1; x++) {
+        const part = Math.min(1, Math.max(0, half - Math.abs(x + 0.5 - middle) + 0.5));
+        const k = y * wide + (((x % wide) + wide) % wide);
+        tone[k] = tone[k] * (1 - part) + part * own;
+        cover[k] = Math.max(cover[k], part);
+      }
+    }
+  }
+  const level = (w, h, get) => {
+    const data = new Uint8Array(4 * w * h);
+    for (let i = 0; i < w * h; i++) data.set([255 * get(i)[0], 127 * get(i)[1], 0, 255], 4 * i);
+    return { data, width: w, height: h };
+  };
+  const levels = [];
+  let [w, h, c, t] = [wide, high, cover, tone.map((each, i) => each * cover[i])];
+  for (;;) {
+    levels.push(level(w, h, (i) => [c[i], c[i] > 0.004 ? t[i] / c[i] : 1]));
+    if (w === 1 && h === 1) break;
+    const [a, b] = [Math.max(1, w >> 1), Math.max(1, h >> 1)];
+    const less = (from) => Float32Array.from({ length: a * b }, (_, i) => {
+      const [x, y] = [(i % a) * (w / a), Math.floor(i / a) * (h / b)];
+      const [dx, dy] = [w / a - 1, h / b - 1];
+      return (from[y * w + x] + from[y * w + x + dx] + from[(y + dy) * w + x] + from[(y + dy) * w + x + dx]) / 4;
+    });
+    [c, t, w, h] = [less(c), less(t), a, b];
+  }
+  const map = new THREE.DataTexture(levels[0].data, wide, high, THREE.RGBAFormat);
+  Object.assign(map, { mipmaps: levels, wrapS: THREE.RepeatWrapping, wrapT: THREE.ClampToEdgeWrapping, magFilter: THREE.LinearFilter, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: false, needsUpdate: true });
+  return map;
+}
+export const row = makeRow();
+
 /** `look` is how to read the noise: a vertex shader has to name the level. */
 export const plain = (at) => texture(noise, at);
 export const inVertex = (at) => texture(noise, at).level(0);
@@ -56,11 +101,11 @@ const cloudAt = (at, look) => smoothstep(0.42, 0.62, look(at.div(1900).add(vec2(
  * `up` is the ground's normal, also for a blade: with its own each blade would flicker, and far away nobody could tell their mean.
  */
 export function grassColor({ at, share, up, toEye, look = plain }) {
-  const dry = smoothstep(0.35, 0.7, look(at.div(210)).r);
-  const tip = mix(vec3(0.2, 0.31, 0.055), vec3(0.56, 0.45, 0.17), dry).mul(look(at.div(37)).b.mul(0.5).add(0.75));
+  const dry = smoothstep(0.3, 0.75, look(at.div(330)).r);
+  const tip = mix(vec3(0.2, 0.31, 0.055), vec3(0.47, 0.41, 0.14), dry).mul(look(at.div(37)).b.mul(0.5).add(0.75));
   const root = tip.mul(vec3(0.3, 0.3, 0.25));
   const base = mix(root, tip, share);
-  const lit = up.dot(sun).mul(0.6).add(0.4).clamp(0, 1).mul(cloudAt(at, look).mul(0.72).add(0.28));
+  const lit = up.dot(sun).mul(0.45).add(0.5).clamp(0, 1).mul(cloudAt(at, look).mul(0.45).add(0.55));
   // Light falls into the grass from above, so less of it reaches the roots.
   const deep = share.mul(0.55).add(0.45);
   // Against the sun the tips let light through; bent by a gust they show their pale side.
