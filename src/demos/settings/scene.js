@@ -25,7 +25,7 @@ export async function startSettings(canvas, { forceWebGL = false, still = false,
   const world = makeWorld(scene, Math.min(8, renderer.getMaxAnisotropy()));
   const timer = new THREE.GPUTimer(renderer);
 
-  let values = { ...LEVELS.ultra, upscaler: "fsr1" };
+  let values = { ...LEVELS.ultra, upscaler: "fsr1", isSteady: true };
   const adapt = new Adapt();
   const wish = { drive: true, adapt: false };
   let picture = null;
@@ -134,7 +134,7 @@ export async function startSettings(canvas, { forceWebGL = false, still = false,
       wish[name] = value;
       if (name === "adapt") adapt.share = 1;
     } else if (name === "zoom") Object.assign(canvas.style, { transform: value ? "scale(5)" : "", transformOrigin: "36% 38%", imageRendering: value ? "pixelated" : "" });
-    else values = { ...values, [name]: ["smoothing", "upscaler"].includes(name) ? value : Number(value) };
+    else values = { ...values, [name]: ["smoothing", "upscaler", "isSteady"].includes(name) ? value : Number(value) };
     use(values);
     block.length = 0;
     tell();
