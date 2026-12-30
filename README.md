@@ -25,6 +25,6 @@ npm install
 npm run dev
 ```
 
-To add a guide, put an `.mdx` file into `src/content/docs/guides/`. It shows up in the sidebar by itself. Its demo goes into `src/demos/<name>/` and gets a loader in `src/components/Demo.astro`, its skill into `skills/<name>/`; name the demo in `scripts/pack-skills.mjs` to pack its code along. A push to `main` publishes the site.
+To add a guide, put an `.mdx` file into `src/content/docs/guides/`, name it in the menu (`sidebar` in `astro.config.mjs`) and give it a section on the start page (`src/content/docs/index.mdx`). Its demo goes into `src/demos/<name>/` and gets a loader in `src/components/Demo.astro`, its skill into `skills/<name>/`; name the demo in `scripts/pack-skills.mjs` to pack its code along. A push to `main` publishes the site.
 
 Code is under the [MIT license](LICENSE).

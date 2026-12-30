@@ -1,7 +1,8 @@
 ---
 title: three.js game guides
 description: Hands-on guides to graphics techniques for three.js games, with WebGPU and TSL.
-template: splash
+tableOfContents: false
+pagefind: false
 hero:
   tagline: How the graphics of a browser game are made, one technique at a time. Every guide comes with a skill for your coding agent, and most have a live demo with its source code.
   image:
@@ -11,30 +12,113 @@ hero:
     - text: "Start: what slows a game down"
       link: /threejs-game-guides/guides/what-slows-a-game-down/
       icon: right-arrow
-    - text: "Try: engine sound maker"
-      link: /threejs-game-guides/engine-sound/
-      icon: right-arrow
-      variant: secondary
     - text: Source
       link: https://github.com/Borcioo/threejs-game-guides
       variant: minimal
       icon: github
 ---
-import { CardGrid, LinkCard } from "@astrojs/starlight/components";
+import GuideSection from "../../components/GuideSection.astro";
+import frames from "../../assets/frames/demo.jpg";
+import settings from "../../assets/settings/demo.jpg";
+import map from "../../assets/map/demo.jpg";
+import laying from "../../assets/laying/demo.jpg";
+import sea from "../../assets/sea/demo.jpg";
+import clouds from "../../assets/clouds/demo.jpg";
+import depth from "../../assets/depth/demo.jpg";
+import engine from "../../assets/engine/demo.jpg";
 
-## Make it fast
+<GuideSection image={frames} alt="A desert with thousands of stones" href="/threejs-game-guides/guides/what-slows-a-game-down/" demo="frames" skill="threejs-frame-time">
 
-<CardGrid>
-  <LinkCard title="What slows a game down" href="/threejs-game-guides/guides/what-slows-a-game-down/" description="Processor, graphics card, uploads or single long frames: find out which, then fix it." />
-  <LinkCard title="Graphics settings" href="/threejs-game-guides/guides/graphics-settings/" description="Levels, upscaling and smoothing, changed while the game runs, with measured costs." />
-</CardGrid>
+## What slows a game down
 
-## Make it look good
+It lags, but why? Tell the processor from the graphics card first, then fix the right one.
 
-<CardGrid>
-  <LinkCard title="A 3D map as a miniature" href="/threejs-game-guides/guides/map-as-a-miniature/" description="The world of your game as a small model with baked light and oversized trees." />
-  <LinkCard title="A realistic sea" href="/threejs-game-guides/guides/realistic-sea/" description="Waves, breaking crests, a beach and reflections." />
-  <LinkCard title="Clouds and haze" href="/threejs-game-guides/guides/clouds-and-haze/" description="Cheap clouds with shadows, and air that shows distance." />
-  <LinkCard title="Rivers and roads" href="/threejs-game-guides/guides/rivers-and-roads/" description="Lay them into terrain by script, with bends, fords and bridges." />
-  <LinkCard title="Depth in flat textures" href="/threejs-game-guides/guides/texture-depth/" description="Stones and rock that stand out of a flat polygon." />
-</CardGrid>
+- A meter for both, ready to copy
+- Fewer draws, fewer uploads, less work per pixel
+- No long frames when something new appears
+
+</GuideSection>
+
+<GuideSection image={settings} alt="A dirt road along a fence with wind pumps and power lines" href="/threejs-game-guides/guides/graphics-settings/" demo="settings" skill="threejs-graphics-settings">
+
+## Graphics settings
+
+Levels and single options that change while the game runs, with what each really saved.
+
+- Upscaling with FSR 1 and TAAU, and when it costs more than it saves
+- Wires that don't break into dashes
+- Measure all levels on your own device
+
+</GuideSection>
+
+<GuideSection image={map} alt="An island as a small model with an orange route" href="/threejs-game-guides/guides/map-as-a-miniature/" demo="map" skill="threejs-miniature-map">
+
+## A 3D map as a miniature
+
+The world of your game as a model that players can turn in their hands.
+
+- Light and shadows baked in one sweep
+- Oversized trees and houses, blur by distance
+- A route that shows through mountains
+
+</GuideSection>
+
+<GuideSection image={laying} alt="A river and a road in hilly terrain" href="/threejs-game-guides/guides/rivers-and-roads/" demo="laying" skill="threejs-rivers-and-roads">
+
+## Rivers and roads
+
+Lay them into terrain by script, and drag their ends while you watch.
+
+- Natural bends and real slopes
+- Cut and fill
+- Bridges and fords
+
+</GuideSection>
+
+<GuideSection image={sea} alt="Waves roll onto a sandy beach" href="/threejs-game-guides/guides/realistic-sea/" demo="sea" skill="threejs-realistic-sea">
+
+## A realistic sea
+
+Open water, surf and wet sand in one transparent draw.
+
+- Waves in any wind, crests that curl over
+- Foam and color by depth
+- Reflections
+
+</GuideSection>
+
+<GuideSection image={clouds} alt="Clouds over a hazy landscape" href="/threejs-game-guides/guides/clouds-and-haze/" demo="clouds" skill="threejs-clouds-and-haze">
+
+## Clouds and haze
+
+A sky with depth, without volumetric raymarching.
+
+- Clouds with shape and shadows on the ground
+- Haze that thins with height
+- Low clouds that you can drive through
+
+</GuideSection>
+
+<GuideSection image={depth} alt="Stony ground in front of a rock wall" href="/threejs-game-guides/guides/texture-depth/" demo="depth" skill="threejs-texture-depth">
+
+## Depth in flat textures
+
+Stones and rock that stand out of a flat polygon.
+
+- Parallax occlusion mapping, step by step
+- Shadows between the stones
+- No seams, no swimming
+
+</GuideSection>
+
+<GuideSection image={engine} alt="The engine sound maker with its dials and sliders" href="/threejs-game-guides/engine-sound/" action="Try it">
+
+## Engine sound maker
+
+A tool, not a guide: engine sounds made in the browser, nothing recorded.
+
+- Many layouts, from a single cylinder to V12
+- Play with the throttle
+- Save sounds as WAV
+
+</GuideSection>
