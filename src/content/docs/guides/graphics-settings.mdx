@@ -247,7 +247,7 @@ All ten together cost three times as much as the scene itself. In our game the e
   <figure><Image src={hollows} alt="The same crates with dark gaps and corners, each board readable" /><figcaption>On</figcaption></figure>
 </div>
 
-In the shade, only light from the sky is left, and without occlusion it reaches everywhere. This is the effect that people miss when it is gone. Half the resolution and a small blur are enough. Sunlight isn't blocked by a corner, so keep the effect off bright places:
+In the shade, only light from the sky is left, and without occlusion it reaches everywhere. If you add only one effect, take this. Half the resolution and a small blur are enough. Sunlight isn't blocked by a corner, so keep the effect off bright places:
 
 ```js title="effects.js"
 picture.rgb.mul(mix(occlusion.r, 1, smoothstep(0.6, 2.5, luminance(picture.rgb)).mul(0.7)))
@@ -275,7 +275,7 @@ Bloom needs something brighter than white. Give the sun and lamps values well ab
 
 - **Motion blur**: tie it to time, not to frames. `velocity` holds the way since the last frame, so multiply by exposure time / frame time. Otherwise players with few frames get a smear.
 - **Depth of field**: fine for photos, menus and replays. While driving, players look at what it blurs, and it is the most expensive of all.
-- **Fringes, vignette, grain**: nearly free. Many players switch them off first. Offer them, but don't force them.
+- **Fringes, vignette, grain**: nearly free. Not everybody likes them. Offer them, but don't force them.
 
 ### Hardly to be seen: contact shadows
 
@@ -305,7 +305,7 @@ With TAAU, steps 1 and 2 go before it and the rest after it.
 
 ## 7. The full list
 
-These are all the picture settings our game has, and how much of the card's time each can save. It is the difference between the highest and the lowest value, at 1080p on the RX 7900 XTX, median over several places. Effects are compared with *off*.
+These are all the picture settings our game has, and how much of the card's time each can save. It is the difference between the highest and the lowest value, at 1080p on the RX 7900 XTX. Effects are compared with *off*.
 
 | Setting | Share of the frame | Remark |
 |---|---|---|
@@ -316,6 +316,7 @@ These are all the picture settings our game has, and how much of the card's time
 | Texture filtering, 2 to 16x | 13 % | what keeps ground sharp at a flat angle |
 | Shadows | 11 % | |
 | Ground, full or simple | 10 % | leaves out layers of the material |
+| Breaking waves, reflections in water | 10 %, 9 % | only by the sea, [see that guide](/threejs-game-guides/guides/realistic-sea/) |
 | Clouds | 8 % | |
 | Amount of plants | 7 % | |
 | Sun rays | 5 % | |
@@ -323,7 +324,8 @@ These are all the picture settings our game has, and how much of the card's time
 | Depth in textures | 2 % | [its own guide](/threejs-game-guides/guides/texture-depth/) |
 | Ambient occlusion | 2 % | |
 | View distance, contact shadows, fringes, grain, motion blur | 1 to 2 % each | |
-| Depth of field, sharpening, vignette | under 1 % | |
+| Waterfalls | 2 % | |
+| Depth of field, sharpening, vignette, dust and flying sand | under 1 % | |
 
 Our ground is so expensive that effects hardly count beside it. In the demo above, with cheap ground, the same effects are a large part of the frame. **Costs of effects are fixed, so judge them in milliseconds, not in percent.**
 

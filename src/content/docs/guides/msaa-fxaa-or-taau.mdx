@@ -37,7 +37,7 @@ export const ours = [
 
 <EdgesDemo />
 
-Both halves show the same moment. Move the mouse to move the line. **Show: Errors** paints bright what differs from a nearly perfect picture. **Compare all on this computer** measures every method and draws the chart below for your card.
+Both halves show the same moment. Move the mouse to move the line. **Show: Errors** paints bright what differs from a nearly perfect picture. **Compare all on this computer** measures every method on your card and draws a chart like the one further down.
 
 <LinkButton href="https://github.com/Borcioo/threejs-game-guides/tree/main/src/demos/edges" icon="github">Demo source</LinkButton>
 <LinkButton href="/threejs-game-guides/skills/threejs-antialiasing.zip" variant="secondary" icon="download">Skill for Claude</LinkButton>
@@ -167,10 +167,15 @@ The first part is for any upscaling. The second is for joining frames, as each l
 
 ### What stays
 
-- **Dark specks behind things that pass close by.** What was hidden a moment ago has no history, and gets one raw sample.
+- **Dark specks behind things that pass close by.** What was hidden a moment ago has no history, and gets one raw sample. We tried to fill those spots with a soft mix of their surroundings. The simple version removed 5 to 10 % of the large errors below full resolution, but left bright rims beside the steel. A version that leaves out nearer things had no rims and next to no effect. We threw both out.
 - **Rough wires.** They need [the trick with thickness](/threejs-game-guides/guides/graphics-settings/#wires-that-dont-break) below any upscaler.
 - **Smears on what has no velocity,** like dust, or water that moves in the shader. Draw those after TAAU, or give the new frame more weight there.
 - **Your own car.** The node takes the world as still when it compares depths, so a car that the camera follows looks new in every frame. Our game replaces that part.
+
+### Ideas that sound better than they are
+
+- **Draw the next frame in advance,** by guessing where the player will be. That exists (frame warp, as in VR headsets) and lowers the delay between hand and picture. It doesn't help here: a guess doesn't know what stands behind the post either.
+- **Keep the ground without anything on it as a second layer.** It would fill the holes behind posts and cars. But hidden ground has to be shaded too, a second layer has to be joined as well, and grass before grass gains nothing. If ground is your most expensive material, that is a bad trade. We have not built it.
 
 ## How we measured
 

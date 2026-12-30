@@ -5,7 +5,7 @@ import { fsr1 } from "three/addons/tsl/display/FSR1Node.js";
 import { fxaa } from "three/addons/tsl/display/FXAANode.js";
 import { sharpen } from "three/addons/tsl/display/SharpenNode.js";
 import { taau } from "three/addons/tsl/display/TAAUNode.js";
-import { filled, steady, tuning } from "./steady.js";
+import { steady, tuning } from "./steady.js";
 
 /** `values`: `scale` in percent, `smoothing` ("none", "fxaa", "msaa", "taau") and `upscaler` ("stretch" or "fsr1", for all but "taau"). */
 export function makePicture(renderer, scene, camera, { scale, smoothing, upscaler, isSteady = true }) {
@@ -29,10 +29,7 @@ export function makePicture(renderer, scene, camera, { scale, smoothing, upscale
     // It smooths and enlarges in one step. For that it wants to know how far each pixel has moved.
     drawn.setMRT(mrt({ output, velocity }));
     const moves = drawn.getTextureNode("velocity");
-    const [colors, depth] = [drawn.getTextureNode("output"), drawn.getTextureNode("depth")];
-    let joined;
-    const source = isSteady ? keep(rtt(filled(colors, depth, moves, camera, () => joined), null, null, { resolutionScale: share, type: THREE.HalfFloatType })) : colors;
-    joined = keep(taau(source, depth, moves, camera));
+    const joined = keep(taau(drawn.getTextureNode("output"), drawn.getTextureNode("depth"), moves, camera));
     if (isSteady) steady(joined, moves);
     pipeline.outputColorTransform = false;
     // What joining has softened is sharpened a little, in the colors of the screen.

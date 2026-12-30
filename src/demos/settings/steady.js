@@ -2,7 +2,7 @@
  * TAAU of three.js joins 40 frames, and moves the old picture along by reading it between its pixels. Standing still that is perfect. While one drives,
  * each of the 40 reads blurs a little more, until gravel is mush. Three changes keep it sharp in motion.
  */
-import { float, Fn, floor, ivec2, mix, perspectiveDepthToViewZ, reference, screenCoordinate, screenUV, select, smoothstep, textureSize, uniform, vec2, vec4 } from "three/tsl";
+import { float, Fn, floor, mix, screenUV, select, smoothstep, textureSize, uniform, vec2, vec4 } from "three/tsl";
 
 /** What can be tuned while it runs. A game would have these as fixed numbers. */
 export const tuning = {
@@ -15,8 +15,6 @@ export const tuning = {
   sharpness: uniform(0.6),
   /** 1: where something moves, a shown pixel looks as far around as the drawn pixels are apart. */
   wide: uniform(1),
-  /** 1: what has just come into view is filled with a soft mix of its surroundings. */
-  fill: uniform(1),
 };
 
 /** Reads the last picture along a curve through 4 x 4 pixels (Catmull-Rom) instead of a straight line through 2 x 2: that hardly blurs. Five reads do it. */
@@ -52,28 +50,6 @@ function readsAlongCurve(history) {
   });
   history.sample = (uv) => select(tuning.curve.greaterThan(0.5), curve(uv), sample.call(history, uv));
 }
-
-/**
- * What was hidden a moment ago has no past, so it gets a single sample: dark specks beside every post that passes. This softens those spots, and only those,
- * before the frames are joined. `node`: gives the node of TAAU, which knows how deep everything was in the last frame.
- */
-export const filled = (color, depth, velocity, camera, node) => Fn(() => {
-  const [near, far] = [reference("near", "float", camera), reference("far", "float", camera)];
-  const away = (value) => perspectiveDepthToViewZ(value, near, far).negate();
-  const at = ivec2(screenCoordinate.xy).toVar();
-  const uv = screenUV.sub(velocity.load(at).xy.mul(vec2(0.5, -0.5))).toVar();
-  const [now, before] = [away(depth.load(at).r).toVar(), away(node()._reprojection.previousDepthNode.sample(uv).r).toVar()];
-  const isNew = now.sub(before).greaterThan(now.mul(0.03));
-  const soft = vec4(0).toVar();
-  const last = ivec2(textureSize(color, 0)).sub(1);
-  for (const [x, y, weight] of [[0, 0, 4], [1, 0, 2], [-1, 0, 2], [0, 1, 2], [0, -1, 2], [1, 1, 1], [-1, 1, 1], [1, -1, 1], [-1, -1, 1]]) {
-    const beside = at.add(ivec2(x, y)).clamp(ivec2(0), last).toVar();
-    // Not from the post that has just moved away, or its color runs out.
-    const share = away(depth.load(beside).r).greaterThan(now.mul(0.97)).select(weight, 0).toVar();
-    soft.addAssign(vec4(color.load(beside).rgb.min(8), 1).mul(share));
-  }
-  return mix(color.load(at), vec4(soft.rgb.div(soft.a.max(1)), 1), isNew.select(1, 0).mul(tuning.fill));
-})();
 
 /** Changes a node made by `taau()`, before its first frame. `velocity`: the texture that it got as well. */
 export function steady(node, velocity) {
