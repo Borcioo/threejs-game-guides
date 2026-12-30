@@ -10,6 +10,7 @@ import Demo from "./Demo.astro";
   <label>Upscaling <select name="upscaler"><option value="stretch">Stretch</option><option value="fsr1" selected>FSR 1</option></select></label>
   <label>Shadows <select name="shadows"><option value="0">Off</option><option value="1024">1024</option><option value="2048">2048</option><option value="4096" selected>4096</option></select></label>
   <label>Grass <input type="range" name="grass" min="0" max="100" step="5" value="100" data-unit=" %" /></label>
+  <label><input type="checkbox" name="isSteady" checked /> TAAU tuned for motion</label>
   <label><input type="checkbox" name="wires" /> Keep wires whole</label>
   <label><input type="checkbox" name="work" /> Heavy ground</label>
   <label><input type="checkbox" name="adapt" /> Lower resolution by itself</label>

@@ -2,6 +2,7 @@
 import * as THREE from "three/webgpu";
 import { measure } from "./costs.js";
 import { makePicture, needsNew } from "./picture.js";
+import { tuning } from "./steady.js";
 import { Adapt, levelOf, LEVELS, suggest } from "./settings.js";
 import { drawnLines, LAP, makeWorld, mipBias, thinnest, work } from "./world.js";
 
@@ -25,9 +26,10 @@ export async function startSettings(canvas, { forceWebGL = false, still = false,
   const world = makeWorld(scene, Math.min(8, renderer.getMaxAnisotropy()));
   const timer = new THREE.GPUTimer(renderer);
 
-  let values = { ...LEVELS.ultra, upscaler: "fsr1" };
+  let values = { ...LEVELS.ultra, upscaler: "fsr1", isSteady: true };
   const adapt = new Adapt();
-  const wish = { drive: true, adapt: false };
+  /** `finer`: mip levels below what the resolution asks for, when frames are joined. `sharpen`: percent after joining them, or null for what fits. */
+  const wish = { drive: true, adapt: false, finer: 0.7, sharpen: null };
   let picture = null;
   let used = null;
   function use(next) {
@@ -38,7 +40,10 @@ export async function startSettings(canvas, { forceWebGL = false, still = false,
       picture = makePicture(renderer, scene, camera, now);
     } else if (used.scale !== now.scale) picture.rescale(now.scale);
     // As for the pixels that are shown. Joined pictures each look at another spot of a pixel, so they take a little more.
-    mipBias.value = Math.log2(now.scale / 100) - (now.smoothing === "taau" ? 0.7 : 0);
+    mipBias.value = Math.log2(now.scale / 100) - (now.smoothing === "taau" ? wish.finer : 0);
+    // Fewer drawn pixels are softer: 0 % at full size, 70 % at two thirds and below. The node counts from 2, the least, to 0.
+    const sharpen = wish.sharpen ?? Math.min(70, 2.1 * (100 - now.scale));
+    tuning.sharpness.value = 2 - sharpen / 50;
     if (used?.shadows !== now.shadows) {
       // The light stays a light with a shadow, or every material would need another shader. Without one it is just never dark.
       sun.shadow.intensity = now.shadows ? 1 : 0;
@@ -129,12 +134,16 @@ export async function startSettings(canvas, { forceWebGL = false, still = false,
     if (name === "weigh") return void weigh();
     if (name === "level") values = value === "own" ? values : { ...values, ...LEVELS[value] };
     else if (name === "work") work.value = value ? 400 : 0;
+    else if (name in tuning) tuning[name].value = Number(value);
+    else if (name === "at") way = Number(value);
+    else if (name === "sharpen") wish.sharpen = value === "auto" ? null : Number(value);
+    else if (name === "finer") wish.finer = Number(value);
     else if (name === "wires") thinnest.value = value ? 0.5 : 0;
     else if (name === "drive" || name === "adapt") {
       wish[name] = value;
       if (name === "adapt") adapt.share = 1;
     } else if (name === "zoom") Object.assign(canvas.style, { transform: value ? "scale(5)" : "", transformOrigin: "36% 38%", imageRendering: value ? "pixelated" : "" });
-    else values = { ...values, [name]: ["smoothing", "upscaler"].includes(name) ? value : Number(value) };
+    else values = { ...values, [name]: ["smoothing", "upscaler", "isSteady"].includes(name) ? value : Number(value) };
     use(values);
     block.length = 0;
     tell();

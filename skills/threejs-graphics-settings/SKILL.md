@@ -11,6 +11,7 @@ Written and tested with three.js r188. `reference/` holds a complete working dem
 |---|---|
 | `reference/settings.js` | levels, which level fits, suggestion, resolution that adapts |
 | `reference/picture.js` | pass, smoothing and upscaling in the right order |
+| `reference/steady.js` | TAAU of three.js tuned for motion: few frames where something moves, sharp history |
 | `reference/costs.js` | measures all levels in turns |
 | `reference/world.js` | mip bias, rods that never get thinner than a pixel |
 | `reference/scene.js` | puts it together; `use()` shows how to change each setting |
@@ -36,6 +37,7 @@ Written and tested with three.js r188. `reference/` holds a complete working dem
 - FXAA and FSR 1 come after tone mapping and output transform: `renderOutput()`, with `pipeline.outputColorTransform = false`. TAAU comes before.
 - Intermediate targets get the same `resolutionScale` as the pass. FSR 1 is the step that enlarges.
 - TAAU needs `velocity` in the MRT. Don't combine it with MSAA.
+- Never ship `taau()` as it comes: at 0.025 per frame it blurs all that moves. Use `steady(node, velocity)` and sharpen afterwards. Judge it in motion, at 60 frames a second.
 - Mip bias of textures on things: `log2(scale)`, for TAAU another -0.6 to -0.7. More shimmers.
 - Shadows off: `shadow.intensity = 0` and `shadow.autoUpdate = false`. `castShadow = false` makes every lit shader anew.
 - Another smoothing: build a new pipeline and dispose of the old one. Another resolution: `setResolutionScale`.
