@@ -97,7 +97,7 @@ export async function startEdges(canvas, { forceWebGL = false, still = false, on
     compare.show();
   }
 
-  const [WARM, FRAMES, ROUNDS] = [16, 40, 2];
+  const [WARM, FRAMES, ROUNDS] = [16, 40, 5];
   /** Each way drives the same stretch in the same steps of 1/60 s, whatever the screen does. So the numbers of two ways, and of two computers, fit together. */
   async function weigh(frame = () => new Promise((resolve) => requestAnimationFrame(resolve))) {
     if (busy) return;
