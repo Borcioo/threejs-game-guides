@@ -13,6 +13,7 @@ Hands-on guides to graphics techniques for three.js games, with WebGPU and TSL. 
 | [What slows a game down](https://borcioo.github.io/threejs-game-guides/guides/what-slows-a-game-down/) | [`src/demos/frames`](src/demos/frames) | [`skills/threejs-frame-time`](skills/threejs-frame-time/SKILL.md) |
 | [A 3D map as a miniature](https://borcioo.github.io/threejs-game-guides/guides/map-as-a-miniature/) | [`src/demos/map`](src/demos/map) | [`skills/threejs-miniature-map`](skills/threejs-miniature-map/SKILL.md) |
 | [Graphics settings](https://borcioo.github.io/threejs-game-guides/guides/graphics-settings/) | [`src/demos/settings`](src/demos/settings) | [`skills/threejs-graphics-settings`](skills/threejs-graphics-settings/SKILL.md) |
+| [MSAA, FXAA or TAAU?](https://borcioo.github.io/threejs-game-guides/guides/msaa-fxaa-or-taau/) | [`src/demos/edges`](src/demos/edges) | [`skills/threejs-antialiasing`](skills/threejs-antialiasing/SKILL.md) |
 
 ## Tools
 

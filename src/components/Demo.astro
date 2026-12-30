@@ -4,7 +4,7 @@ import { Image } from "astro:assets";
 
 interface Props {
   /** A key of `DEMOS` below. */
-  name: "sea" | "clouds" | "depth" | "laying" | "frames" | "map" | "settings";
+  name: "sea" | "clouds" | "depth" | "laying" | "frames" | "map" | "settings" | "effects" | "edges";
   poster: ImageMetadata;
   /** What one sees, for people who can't see it. */
   label: string;
@@ -24,6 +24,7 @@ const { name, poster, label, loading, hint = "drag to look around" } = Astro.pro
   </div>
   <div class="controls" hidden><slot /></div>
   <p class="status" role="status" hidden></p>
+  <div class="board" hidden></div>
 </game-demo>
 
 <script>
@@ -34,7 +35,7 @@ const { name, poster, label, loading, hint = "drag to look around" } = Astro.pro
     set(name: string, value: string | boolean): unknown;
   }
   /** Loaded when somebody starts them, so that a page costs nothing before. */
-  const DEMOS: Record<string, (canvas: HTMLCanvasElement, options: { forceWebGL: boolean; onStatus(text: string): void }) => Promise<Demo>> = {
+  const DEMOS: Record<string, (canvas: HTMLCanvasElement, options: { forceWebGL: boolean; onStatus(text: string): void; onBoard(html: string): void }) => Promise<Demo>> = {
     async sea(canvas, options) {
       const { startSea } = await import("../demos/sea/scene.js");
       const sea = await startSea(canvas, options);
@@ -74,6 +75,14 @@ const { name, poster, label, loading, hint = "drag to look around" } = Astro.pro
       const { startSettings } = await import("../demos/settings/scene.js");
       return startSettings(canvas, options);
     },
+    async effects(canvas, options) {
+      const { startEffects } = await import("../demos/effects/scene.js");
+      return startEffects(canvas, options);
+    },
+    async edges(canvas, options) {
+      const { startEdges } = await import("../demos/edges/scene.js");
+      return startEdges(canvas, options);
+    },
   };
 
   class GameDemo extends HTMLElement {
@@ -87,6 +96,12 @@ const { name, poster, label, loading, hint = "drag to look around" } = Astro.pro
         status.hidden = false;
         status.textContent = text;
       };
+      const board = this.querySelector<HTMLElement>(".board")!;
+      /** A table that the demo has made of its own numbers. */
+      const onBoard = (html: string) => {
+        board.hidden = false;
+        board.innerHTML = html;
+      };
       for (const range of this.querySelectorAll<HTMLInputElement>("input[data-unit]")) {
         const value = range.insertAdjacentElement("afterend", document.createElement("output"))!;
         const tell = () => (value.textContent = range.value + (range.dataset.unit ?? ""));
@@ -98,7 +113,7 @@ const { name, poster, label, loading, hint = "drag to look around" } = Astro.pro
         start.hidden = true;
         note.textContent = this.dataset.loading!;
         try {
-          const demo = await DEMOS[this.dataset.name!]!(canvas, { forceWebGL: new URLSearchParams(location.search).has("webgl"), onStatus });
+          const demo = await DEMOS[this.dataset.name!]!(canvas, { forceWebGL: new URLSearchParams(location.search).has("webgl"), onStatus, onBoard });
           this.classList.add("running");
           controls.hidden = false;
           note.textContent = `${demo.isWebGPU ? "WebGPU" : "WebGL 2"} · ${this.dataset.hint}`;
@@ -146,5 +161,5 @@ const { name, poster, label, loading, hint = "drag to look around" } = Astro.pro
   .controls :global(input[type="range"]) { width: 7rem; accent-color: var(--sl-color-accent); }
   .controls :global(output) { min-width: 2.6rem; font-variant-numeric: tabular-nums; }
   .status { white-space: pre-line; margin: 0.6rem 0 0; min-height: 3.2em; font-size: 0.8rem; color: var(--sl-color-gray-3); font-variant-numeric: tabular-nums; }
-  .status[hidden] { display: none; }
+  .status[hidden], .board[hidden] { display: none; }
 </style>

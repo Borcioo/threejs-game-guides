@@ -1,0 +1,12 @@
+---
+import poster from "../assets/effects/demo.jpg";
+import Demo from "./Demo.astro";
+const effects = [["hollows", "Ambient occlusion", true], ["contact", "Contact shadows"], ["rays", "Sun rays", true], ["focus", "Depth of field"], ["blur", "Motion blur"], ["glow", "Bloom", true], ["sharp", "Sharpening"], ["fringes", "Color fringes"], ["corners", "Vignette"], ["grain", "Film grain"]] as const;
+---
+
+<Demo name="effects" poster={poster} label="Live demo: an evening drive toward the sun, with ten effects to switch on and off." loading="Waiting for the evening…" hint="switch effects below">
+  <label><input type="checkbox" name="all" checked /> <strong>Effects</strong></label>
+  {effects.map(([name, text, on]) => <label><input type="checkbox" name={name} checked={on} /> {text}</label>)}
+  <label><input type="checkbox" name="drive" checked /> Drive</label>
+  <button type="button" name="weigh">Measure each</button>
+</Demo>
