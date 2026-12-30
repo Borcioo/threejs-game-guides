@@ -7,8 +7,8 @@ import { abs, Break, cameraPosition, cameraProjectionMatrix, ceil, Discard, exp2
 import { BRIGHT, FINE, tallOf, WIDE } from "./ground.js";
 import { grassColor, gustAt, height, inVertex, noise, row, tuftAt, upAt } from "./meadow.js";
 
-/** Rows that a look can cross, and meters between them for blades of real size. A look over a hill stays among the tips for 50 to 150 m. */
-const [STEPS, STRIDE] = [16, 9];
+/** Rows that a look can cross, and meters between them for blades of real size. A look over a hill stays among the tips for some 50 m or more. */
+const [STEPS, STRIDE] = [16, 5];
 /** Only where one looks this flat over the ground (1 is straight down). Everywhere else the skin costs next to nothing. */
 const FLAT = 0.4;
 /** The tallest tuft, as a share of the mean. */
@@ -60,7 +60,11 @@ export function makeEdge(shape, reach) {
       const number = first.add(way.mul(float(i)));
       const spot = entry.sub(toEye.mul(number.mul(gap).sub(forth).div(ahead))).toVar();
       const share = spot.y.sub(height(spot.xz)).div(tall).toVar();
-      falls.assign(select(share.lessThan(before), 1, 0));
+      If(share.greaterThan(before), () => {
+        falls.assign(0);
+        // Out of the grass again on the far side. What stands behind has tips of its own.
+        If(share.greaterThan(TOP), () => { Break(); });
+      });
       before.assign(share);
       low.assign(min(low, share));
       If(share.greaterThan(0), () => { long.assign(number.mul(gap).sub(forth).div(ahead).div(tall)); });
