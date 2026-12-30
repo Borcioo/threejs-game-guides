@@ -47,7 +47,7 @@ export function makeEdge(shape, reach) {
     const across = vec2(pixel.div(wide).mul(0.6), 0);
     const along = vec2(0, pixel.div(tall).mul(0.6));
 
-    /** The lowest that the look gets. Below 0 it ends in the ground, and that has blades of its own there. */
+    /** The lowest that the look gets. Well below 0 it ends in the ground, and that has blades of its own there. A little below, tips still cover the last strip of ground, which one sees almost from the side. */
     const low = float(1).toVar();
     /** Where the blades stand, for their color: far behind the point where the look comes in. */
     const place = vec2(0).toVar();
@@ -58,7 +58,7 @@ export function makeEdge(shape, reach) {
       const share = spot.y.sub(height(spot.xz)).div(tall).toVar();
       low.assign(min(low, share));
       // Go on behind the first blade as well: only the way to the end tells if the look passes over the hill.
-      If(share.lessThan(-0.3), () => { Break(); });
+      If(share.lessThan(-1), () => { Break(); });
       const top = tuftAt(spot.xz, (where) => texture(noise, where).level(0)).mul(0.75).add(0.5);
       If(share.greaterThan(0).and(share.lessThan(top)), () => {
         const own = fract(sin(number.mul(12.9898)).mul(4375.85));
@@ -73,7 +73,7 @@ export function makeEdge(shape, reach) {
     });
     const sum = seen.max(0.001);
     const color = grassColor({ at: place.div(sum), look: inVertex, share: high.div(sum).mul(BRIGHT).clamp(0.35, 1), up, toEye }).mul(tone.div(sum).sub(1).mul(1.7).add(1).max(0.3));
-    return vec4(color, seen.mul(sure).mul(smoothstep(-0.3, 0, low)));
+    return vec4(color, seen.mul(sure).mul(smoothstep(-1, -0.5, low)));
   })();
   const mesh = new THREE.Mesh(shape, material);
   mesh.renderOrder = 1;

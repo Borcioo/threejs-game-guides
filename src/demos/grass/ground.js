@@ -104,7 +104,7 @@ export function makeGround(reach, blades) {
         // The same for skipped rows. A sudden change would be a cut across the meadow.
         const rare = skipAt(size).toVar();
         const skips = exp2(floor(rare)).toVar();
-        const more = smoothstep(0.5, 1, fract(rare)).toVar();
+        const more = smoothstep(0.7, 1, fract(rare)).toVar();
         const found = met(size, skips).toVar();
         If(part.greaterThan(0).or(more.greaterThan(0)), () => {
           const other = met(select(part.greaterThan(more), size.mul(2), size), select(part.greaterThan(more), skips, skips.mul(2)));
