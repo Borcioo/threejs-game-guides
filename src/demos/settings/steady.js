@@ -67,9 +67,12 @@ export const filled = (color, depth, velocity, camera, node) => Fn(() => {
   const soft = vec4(0).toVar();
   const last = ivec2(textureSize(color, 0)).sub(1);
   for (const [x, y, weight] of [[0, 0, 4], [1, 0, 2], [-1, 0, 2], [0, 1, 2], [0, -1, 2], [1, 1, 1], [-1, 1, 1], [1, -1, 1], [-1, -1, 1]]) {
-    soft.addAssign(color.load(at.add(ivec2(x, y)).clamp(ivec2(0), last)).min(8).mul(weight / 16));
+    const beside = at.add(ivec2(x, y)).clamp(ivec2(0), last).toVar();
+    // Not from the post that has just moved away, or its color runs out.
+    const share = away(depth.load(beside).r).greaterThan(now.mul(0.97)).select(weight, 0).toVar();
+    soft.addAssign(vec4(color.load(beside).rgb.min(8), 1).mul(share));
   }
-  return mix(color.load(at), soft, isNew.select(1, 0).mul(tuning.fill));
+  return mix(color.load(at), vec4(soft.rgb.div(soft.a.max(1)), 1), isNew.select(1, 0).mul(tuning.fill));
 })();
 
 /** Changes a node made by `taau()`, before its first frame. `velocity`: the texture that it got as well. */
