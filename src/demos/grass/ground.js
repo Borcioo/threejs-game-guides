@@ -68,7 +68,8 @@ export function makeGround(reach, blades) {
       const top = tuftAt(spot, (where) => texture(noise, where).level(0)).mul(0.75).add(0.5);
       const v = share.div(top);
       If(v.lessThan(1), () => {
-        const lean = gustAt(spot, (where) => texture(noise, where).level(0)).mul(share.mul(share)).mul(tall).mul(0.6);
+        // The wind of real blades, and a lean of its own for each row: blades cross each other instead of standing like combed hair.
+        const lean = gustAt(spot, (where) => texture(noise, where).level(0)).mul(select(isX, 0.38, 0.64)).add(fract(own.mul(7.31)).sub(0.5).mul(0.9)).mul(share.mul(share)).mul(tall);
         const blade = texture(row, vec2(place.sub(lean).div(wide).add(own), v)).grad(across, vec2(0, pixel.div(tall).mul(0.6)));
         const part = blade.r.mul(1.25).min(1).mul(seen.oneMinus());
         seen.addAssign(part);
