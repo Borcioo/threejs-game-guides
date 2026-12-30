@@ -1,0 +1,19 @@
+---
+import poster from "../assets/settings/demo.jpg";
+import Demo from "./Demo.astro";
+---
+
+<Demo name="settings" poster={poster} label="Live demo: a drive along a fence with wind pumps, power lines and grass, with graphics settings that change at once." loading="Building a road into the desert…" hint="change the settings below">
+  <label>Level <select name="level"><option value="ultra">Ultra</option><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option><option value="lowest">Lowest</option><option value="own">Own mix</option></select></label>
+  <label>Resolution <input type="range" name="scale" min="25" max="100" step="1" value="100" data-unit=" %" /></label>
+  <label>Smoothing <select name="smoothing"><option value="none">None</option><option value="fxaa">FXAA</option><option value="msaa" selected>MSAA</option><option value="taau">TAAU</option></select></label>
+  <label>Upscaling <select name="upscaler"><option value="stretch">Stretch</option><option value="fsr1" selected>FSR 1</option></select></label>
+  <label>Shadows <select name="shadows"><option value="0">Off</option><option value="1024">1024</option><option value="2048">2048</option><option value="4096" selected>4096</option></select></label>
+  <label>Grass <input type="range" name="grass" min="0" max="100" step="5" value="100" data-unit=" %" /></label>
+  <label><input type="checkbox" name="wires" /> Keep wires whole</label>
+  <label><input type="checkbox" name="work" /> Heavy ground</label>
+  <label><input type="checkbox" name="adapt" /> Lower resolution by itself</label>
+  <label><input type="checkbox" name="drive" checked /> Drive</label>
+  <label><input type="checkbox" name="zoom" /> Zoom in</label>
+  <button type="button" name="weigh">Measure all levels</button>
+</Demo>

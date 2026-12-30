@@ -1,0 +1,180 @@
+---
+title: A 3D map that looks like a miniature in three.js
+description: Turn the world of your game into a 3D map with baked light, oversized trees, a route that shows through mountains, labels and controls that feel right, in WebGPU and TSL.
+sidebar:
+  label: A 3D map as a miniature
+---
+import { Image } from "astro:assets";
+import { Aside, LinkButton } from "@astrojs/starlight/components";
+import MapDemo from "../../../components/MapDemo.astro";
+import large from "../../../assets/map/large.jpg";
+import trueSize from "../../../assets/map/true-size.jpg";
+import blur from "../../../assets/map/blur.jpg";
+import noBlur from "../../../assets/map/noblur.jpg";
+import hidden from "../../../assets/map/hidden.jpg";
+
+A game with a world of its own already has everything a map needs: heights, places and routes. This guide turns them into a model that players can turn in their hands, instead of a flat picture.
+
+<MapDemo />
+
+Drag to move, use the wheel to zoom, and the right mouse button (or Shift) to turn. On a touch screen, two fingers zoom.
+
+The island is made up for this demo. You should know three.js and a little TSL. The code runs on three.js r188.
+
+<LinkButton href="https://github.com/Borcioo/threejs-game-guides/tree/main/src/demos/map" icon="github">Demo source</LinkButton>
+<LinkButton href="/threejs-game-guides/skills/threejs-miniature-map.zip" variant="secondary" icon="download">Skill for Claude</LinkButton>
+
+## Don't show the real world from far away
+
+The first idea is to fly the game's camera up and look down. But a large world is loaded in pieces around the player, and now all of it would be needed at once. Trees shrink to less than a pixel. And it doesn't read as a map: a mountain of 600 m on an island of 12 km is a bump.
+
+So build a second, small scene from the same data. One mesh, two textures, two instanced meshes. It costs little and starts fast, and nothing in it has to be true to scale.
+
+## 1. One mesh for the land
+
+The demo has 1025 x 1025 heights over 12.8 km. The mesh takes every second one: 512 x 512 squares, half a million triangles, one draw.
+
+Heights are drawn 1.8 times too high. That is a uniform in the vertex shader, so a slider can change it:
+
+```js title="ground.js"
+material.positionNode = positionGeometry.mul(vec3(1, raised, 1));
+```
+
+Normals have to follow. Keep the slope, not the finished normal, then the factor goes in at the end:
+
+```js title="ground.js"
+const exact = normalize(vec3(slope.x.negate(), 1, slope.y.negate()));   // slope already times `raised`
+```
+
+The slope comes from a texture that knows all heights, so ridges stay sharp where the mesh is coarse. Turn off **Fine relief** to see how much that adds. At this mesh size it is a subtle gain; it grows if you take fewer triangles.
+
+## 2. Bake the light
+
+A shadow map over 12 km has pixels of several meters, and it would be drawn anew in every frame although neither sun nor mountains move. Work it out once instead.
+
+You don't need to follow a ray for each point. Go over the grid **once**, away from the sun, and carry along how high the shadow still reaches. It sinks with each step by as much as the sunlight does:
+
+```js title="bake.js"
+const top = mix(Math.max(reaches[a], heights[a]), Math.max(reaches[b], heights[b]), share) - drop;
+reaches[k] = top;
+lit[k] = 1 - smooth(0, 26, top - heights[k]);   // soft over 26 m
+```
+
+`a` and `b` are the two neighbors on the side of the sun, `share` is where the light passes between them. One pass over the grid is all it takes.
+
+The second number is how much sky a place sees. For a map, a cheap stand-in is enough: compare each height with the mean around it. Lower than its surroundings means darker. Do that for a near and a wide circle, with a box blur whose cost doesn't depend on its size.
+
+Slope x, slope z, sun and sky fit into one RGBA texture. The colors go into a second one: sand, grass, rock on steep places, foam-colored shallows.
+
+```js title="ground.js"
+material.receivedShadowNode = (shadow) => shadow.mul(baked.z);   // dims the sun only
+material.aoNode = baked.w;                                       // dims the sky only
+```
+
+The mountains' shadows and those of the trees meet in the same hook, so they don't add up where they overlap.
+
+All of it runs in a worker. On our computer, light for another height took 0.12 s to make, and nothing stopped meanwhile.
+
+## 3. Make things far too large
+
+On a map of this size, a tree of 8 m is less than a pixel. Model railways solve that by cheating: the demo draws trees 9 times and houses 7 times too large.
+
+<div class="pair not-content">
+  <figure><Image src={trueSize} alt="A coast with specks that can hardly be recognized" /><figcaption>True size</figcaption></figure>
+  <figure><Image src={large} alt="The same coast with a small village and a wood of round trees" /><figcaption>Trees 9 times, houses 7 times</figcaption></figure>
+</div>
+
+Then thin them out: a few large trees stand for a whole wood. The demo has 2,626 trees and houses. Take the places from your real data, so that woods are where they are in the game.
+
+Only these things use a normal shadow map. It covers what the camera looks at and grows with the distance.
+
+## 4. Blur what is near and far
+
+Close-up photos have a narrow sharp band. Our eyes know that from pictures of small things, so blur makes a mountain look like something on a table.
+
+<div class="pair not-content">
+  <figure><Image src={noBlur} alt="Mountains with a wood behind them, everything sharp" /><figcaption>Sharp everywhere</figcaption></figure>
+  <figure><Image src={blur} alt="The same view, the wood behind the mountains and the foreground are soft" /><figcaption>Blur by distance</figcaption></figure>
+</div>
+
+The size of the blur depends on how far a pixel is from the sharp distance, as a ratio. So it looks the same at every zoom:
+
+```js title="lens.js"
+const share = distance.div(focus);
+const blur = max(0, share.sub(1.1)).sub(max(0, float(0.92).sub(share))).mul(0.11);
+```
+
+Then take 40 samples on a disk of that size. A pixel that is sharp itself must not run into the blur beside it. So each sample counts only if its own blur is as wide as its distance from here. Turning the disk by a random angle for each pixel hides that 40 are few.
+
+This is the most expensive part of the map: 0.5 ms of 1.3 ms for the whole frame at 1920 x 1080, on a Radeon RX 7900 XTX. Offer a way to switch it off.
+
+## 5. A route that is never lost
+
+Lines in WebGPU are one pixel wide. For more, three.js has `Line2`, whose width is in pixels of the screen, so it is the same from near and far.
+
+Mountains hide parts of the route. Leaving them out makes the way unreadable, and drawing over everything makes the mountains look like glass. The answer is a second line that shows **only** where something is in front of it:
+
+```js title="route.js"
+new THREE.Line2NodeMaterial({ dashed: true, depthFunc: THREE.GreaterDepth, depthWrite: false, … });
+```
+
+<Image src={hidden} alt="An orange line climbs to a pass; behind the mountain it goes on as white dashes" />
+
+Under the colored line lies a dark, wider one. This edge keeps it readable on sand and on forest.
+
+Lift the line off the ground, or it dips into it between two points. How much depends on the distance: the demo lays it anew whenever that has changed by a quarter, and picks the length of the dashes at the same time.
+
+## 6. Labels as text of the page
+
+Names are HTML elements above the canvas. They are sharp at any size, can be clicked, translated and read aloud. Three rules keep them tidy:
+
+- The nearest label chooses its place first. Others that would cover it stay hidden.
+- What lies behind a mountain gets fainter, but doesn't vanish. A few points between camera and place are compared with the heights; no raycaster needed.
+- Round to whole pixels, or the text trembles while you move.
+
+## 7. Controls that feel right
+
+Three things make the difference between a model and a viewer:
+
+- **The ground stays under the finger.** When a drag starts, find the point on the land that was hit. While dragging, move the camera so that this point stays below the pointer.
+- **Zoom toward the pointer.** Same idea: what is below it before stays below it after. In our test the error was zero to four decimals.
+- **Distance is felt as a ratio.** Move the *logarithm* of the distance evenly, not the distance. Otherwise a flight from 20 km to 3 km hits the brakes at the end.
+
+For a flight between two far places, rise a little on the way. Then the player sees where the journey goes.
+
+```js title="view.js"
+const away = Math.exp(mix(Math.log(from.away), Math.log(to.away), s)) + hop * 4 * s * (1 - s);
+```
+
+## 8. Draw only when something changes
+
+A map stands still most of the time. The demo draws a frame only when the view moves or a setting changed; the line below it tells how often. That saves battery and keeps fans quiet. If the map lies above a paused game, stop drawing the game as well.
+
+## What it costs
+
+At 1920 x 1080 on a Radeon RX 7900 XTX, with WebGPU: 1.3 ms of the card for a frame, 0.85 ms without blur, and 0.4 ms of the processor. The first start took 3 s, including the download of three.js from a CDN and making up the island. Weaker computers are not measured.
+
+## Traps
+
+- **Black specks on ridges:** the shadow of the baked light has steps. Blur it by one cell.
+- **Steps on flat ground:** a slope in 8 bits is coarse. Store its square root with the sign, then flat ground gets most of the 256 values.
+- **Picture and land are half a cell apart.** The middle of the first texel is the first height, not its edge: `(place / cell + 0.5) / count`.
+- **The land vanishes at the edge of the screen.** `positionNode` makes it higher than three.js knows. Switch off `frustumCulled` or enlarge the bounding sphere.
+- **Everything is dark after a change of height.** The baked shadows belong to one height; bake again.
+
+## Limits
+
+- One height for each place: no overhangs, no bridges, no caves.
+- The sun of the map stands still. A clock would mean a new bake for each hour.
+- The demo knows no roads as areas. For those, paint them into the color texture.
+
+## Use it with a coding agent
+
+The [skill](/threejs-game-guides/skills/threejs-miniature-map.zip) holds these rules and the demo's source files. For Claude Code, unzip it into `~/.claude/skills/`. In the Claude app, upload the zip where you manage skills. Then ask for a map of your own world.
+
+## Sources
+
+- [three.js](https://github.com/mrdoob/three.js), MIT: `Line2` for WebGPU, `RenderPipeline`.
+- Jorge Jimenez, [Interleaved gradient noise](https://www.iryoku.com/next-generation-post-processing-in-call-of-duty-advanced-warfare/), 2014: the random angle in the blur; three.js brings it as `interleavedGradientNoise`.
+
+The code of this guide is under the [MIT license](https://github.com/Borcioo/threejs-game-guides/blob/main/LICENSE). Made by Borcioo with Claude.
