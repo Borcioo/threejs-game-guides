@@ -5,8 +5,11 @@ import { grassColor, gustAt, heightAt, noise, plain, row, TALL, tuftAt, upAt } f
 
 /** Rows that a look can cross. */
 const STEPS = 12;
-/** Up to this distance the blades of the shader are as large as real ones; at twice the distance, twice as large. */
-const NEAR = 22;
+/**
+ * Up to this many meters for a pixel the blades of the shader are as large as real ones; at twice as many, twice as large.
+ * With this camera that is at 22 m in 1080p and at 44 m in 4K: a sharper screen gets finer grass.
+ */
+const FINE = 0.019;
 /** Meters between two rows, and along one picture of 80 blades. */
 const [GAP, WIDE] = [0.16, 2.2];
 /** Brings it to the brightness of real blades at the same place (`blades` up to 260 m against 10 m). */
@@ -41,7 +44,9 @@ export function makeGround(reach, blades) {
     const [forth, aside] = [select(isX, at.x, at.y), select(isX, at.y, at.x)];
     const [slope, drift] = [select(isX, flat.x, flat.y), select(isX, flat.y, flat.x)];
     const tall = float(TALL).mul(size.sqrt());
-    const gap = size.mul(GAP);
+    // A flat look would pass over all rows before it is down in the grass. Then only every second row stands there, or every fourth ...
+    const skips = exp2(ceil(log2(abs(slope).mul(tall).div(size.mul(GAP)).mul(0.75 / STEPS).max(1))));
+    const gap = size.mul(GAP).mul(skips).toVar();
     // From the ground back to where the look comes in at the tips; first row on that way.
     const inside = forth.add(slope.mul(tall));
     const way = sign(slope).negate();
@@ -83,7 +88,7 @@ export function makeGround(reach, blades) {
       const tone = float(1).toVar();
       If(depth.greaterThan(0.5), () => {
         // Two sizes at a time, and one fades into the next: a size that grew all the time would swim.
-        const step = log2(away.div(NEAR).max(1)).toVar();
+        const step = log2(pixel.div(FINE).max(1)).toVar();
         const [size, part] = [exp2(floor(step)), smoothstep(0.6, 1, fract(step))];
         const found = met(size).toVar();
         If(part.greaterThan(0), () => {
@@ -91,7 +96,7 @@ export function makeGround(reach, blades) {
         });
         share.assign(found.x.mul(BRIGHT));
         tone.assign(found.y.add(found.z.oneMinus()).sub(1).mul(1.7).add(1).max(0.3));
-        const left = smoothstep(500, 300, away);
+        const left = smoothstep(0.43, 0.26, pixel);
         share.assign(mix(mean, share, left));
         tone.assign(mix(1, tone, left));
       });
