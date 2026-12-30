@@ -49,6 +49,10 @@ export function makeEdge(shape, reach) {
 
     /** The lowest that the look gets. Well below 0 it ends in the ground, and that has blades of its own there. A little below, tips still cover the last strip of ground, which one sees almost from the side. */
     const low = float(1).toVar();
+    /** 1 as long as the look comes nearer to the ground: with no rows left, nobody knows what it would meet. */
+    const [falls, before] = [float(1).toVar(), float(9).toVar()];
+    /** How far the look goes through grass before the ground, in heights of the grass. */
+    const long = float(0).toVar();
     /** Where the blades stand, for their color: far behind the point where the look comes in. */
     const place = vec2(0).toVar();
     const [seen, high, tone] = [float(0).toVar(), float(0).toVar(), float(0).toVar()];
@@ -56,7 +60,10 @@ export function makeEdge(shape, reach) {
       const number = first.add(way.mul(float(i)));
       const spot = entry.sub(toEye.mul(number.mul(gap).sub(forth).div(ahead))).toVar();
       const share = spot.y.sub(height(spot.xz)).div(tall).toVar();
+      falls.assign(select(share.lessThan(before), 1, 0));
+      before.assign(share);
       low.assign(min(low, share));
+      If(share.greaterThan(0), () => { long.assign(number.mul(gap).sub(forth).div(ahead).div(tall)); });
       // Go on behind the first blade as well: only the way to the end tells if the look passes over the hill.
       If(share.lessThan(-1), () => { Break(); });
       const top = tuftAt(spot.xz, (where) => texture(noise, where).level(0)).mul(0.75).add(0.5);
@@ -73,7 +80,7 @@ export function makeEdge(shape, reach) {
     });
     const sum = seen.max(0.001);
     const color = grassColor({ at: place.div(sum), look: inVertex, share: high.div(sum).mul(BRIGHT).clamp(0.5, 1), up, toEye }).mul(tone.div(sum).sub(1).mul(1.7).add(1).max(0.3));
-    return vec4(color, seen.mul(sure).mul(smoothstep(-1, -0.5, low)));
+    return vec4(color, seen.mul(sure).mul(select(low.lessThan(-1), smoothstep(18, 32, long), smoothstep(-1, -0.5, low).mul(falls.oneMinus()))));
   })();
   const mesh = new THREE.Mesh(shape, material);
   mesh.renderOrder = 1;
