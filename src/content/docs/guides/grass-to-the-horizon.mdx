@@ -102,7 +102,7 @@ const size = exp2(floor(step));            // 1, 2, 4, 8 ...
 // draw `size`, and fade into `size * 2` over the last part of each step
 ```
 
-- **Go by the size of a pixel, not by meters.** We first used meters. In 4K the far hills came out smooth, because the grass faded away at a distance chosen for 1080p.
+- **Go by the size of a pixel, not by meters.** We first used meters. In 4K the far hills came out smooth, because the grass faded away at a distance chosen for 1080p. In a small window they came out smooth as well, for the opposite reason.
 - **Use fixed sizes and fade between two.** Sizes that grow all the time make the meadow swim while you walk.
 - Height grows more slowly than width (`size` to the power of 0.62), or hills would grow a forest.
 
@@ -163,7 +163,7 @@ A fast desktop card, and a scene with nothing else in it. We haven't measured a 
 
 - **A light border stays** if you look for it. Close up, the blades of the shader stand in rows and have no thickness when you walk past.
 - **It moves about as much as real grass.** From one picture to the next while walking, the far part changes as much as with real blades. Neither is calm; smoothing over several pictures helps both.
-- **In 1080p the farthest hills,** from 300 m on, fade to a plain color. There a tuft is only a few pixels.
+- **The farthest hills** turn half into a plain color. Fully drawn, the blades there become vertical streaks, as one looks almost along the ground.
 - **Blades throw no shadows,** neither here nor on things. The gradient only stands in for it.
 - **Things in the far grass stand on it, not in it.** Sink them a little.
 - Paths and trampled spots need a mask that both blades and ground read.
