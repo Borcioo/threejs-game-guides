@@ -97,7 +97,7 @@ export async function startEdges(canvas, { forceWebGL = false, still = false, on
     compare.show();
   }
 
-  const [WARM, FRAMES, ROUNDS] = [16, 40, 5];
+  const [WARM, FRAMES, ROUNDS] = [16, 40, 3];
   /** Each way drives the same stretch in the same steps of 1/60 s, whatever the screen does. So the numbers of two ways, and of two computers, fit together. */
   async function weigh(frame = () => new Promise((resolve) => requestAnimationFrame(resolve))) {
     if (busy) return;
@@ -115,8 +115,9 @@ export async function startEdges(canvas, { forceWebGL = false, still = false, on
         timer.begin();
         drawSide("left");
         const spent = timer.end();
-        // The last two are held against the truth.
-        if (n >= FRAMES - 2 && round === 0) drawSide("truth");
+        // The last two are held against the truth. It is drawn in every frame all the same: a card with little to do slows down, and then the cheap ways
+        // would look dearer than they are. This keeps it equally busy with each.
+        drawSide("truth");
         compare.show();
         // The answer comes some frames later. Nobody waits for it, or the card would go idle and slow down.
         spent.then((each) => n >= WARM && n < FRAMES - 2 && each && rows[i].times.push(each.delta), () => {});
