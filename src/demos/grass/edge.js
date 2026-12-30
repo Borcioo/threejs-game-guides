@@ -31,7 +31,7 @@ export function makeEdge(shape, reach) {
     const up = upAt(at).toVar();
     const flat = up.dot(toEye).toVar();
     const away = at.sub(cameraPosition.xz).length();
-    const sure = smoothstep(FLAT, FLAT * 0.7, flat).mul(smoothstep(reach.mul(0.6), reach, away)).mul(smoothstep(720, 640, at.length())).toVar(); // not where the land itself ends
+    const sure = smoothstep(FLAT, FLAT * 0.7, flat).mul(smoothstep(reach.mul(0.25), reach.mul(0.6), away)).mul(smoothstep(720, 640, at.length())).toVar(); // not where the land itself ends
     If(sure.lessThan(0.01), () => { Discard(); });
 
     const { pixel, size: any } = sizeAt(entry);
@@ -72,7 +72,7 @@ export function makeEdge(shape, reach) {
       });
     });
     const sum = seen.max(0.001);
-    const color = grassColor({ at: place.div(sum), look: inVertex, share: high.div(sum).mul(BRIGHT).clamp(0.35, 1), up, toEye }).mul(tone.div(sum).sub(1).mul(1.7).add(1).max(0.3));
+    const color = grassColor({ at: place.div(sum), look: inVertex, share: high.div(sum).mul(BRIGHT).clamp(0.5, 1), up, toEye }).mul(tone.div(sum).sub(1).mul(1.7).add(1).max(0.3));
     return vec4(color, seen.mul(sure).mul(smoothstep(-1, -0.5, low)));
   })();
   const mesh = new THREE.Mesh(shape, material);
