@@ -1,6 +1,6 @@
 /** Effects on a finished frame, in the order in which they have to come. Each can be left out, and then costs nothing. */
 import * as THREE from "three/webgpu";
-import { exp, float, int, interleavedGradientNoise, luminance, mix, mrt, output, pass, perspectiveDepthToViewZ, reference, renderOutput, rtt, screenCoordinate, screenUV, smoothstep, time, uniform, vec2, vec4, velocity } from "three/tsl";
+import { exp, float, int, interleavedGradientNoise, luminance, mix, mrt, output, pass, perspectiveDepthToViewZ, reference, renderOutput, rtt, screenCoordinate, screenUV, smoothstep, time, uniform, vec2, vec3, vec4, velocity } from "three/tsl";
 import { boxBlur } from "three/addons/tsl/display/boxBlur.js";
 import { bloom } from "three/addons/tsl/display/BloomNode.js";
 import { chromaticAberration } from "three/addons/tsl/display/ChromaticAberrationNode.js";
@@ -47,7 +47,7 @@ export function makeEffects(renderer, scene, camera, sun, on, shutter) {
     short.thickness.value = 0.06;
     short.quality.value = 0.4;
     // It takes away sunlight, so only from what the sun shines on. By its brightness that is a guess; the light itself would know.
-    const lit = smoothstep(0.1, 0.4, luminance(picture.rgb));
+    const lit = smoothstep(0.06, 0.16, luminance(picture.rgb));
     picture = vec4(picture.rgb.mul(mix(1, short.getTextureNode().r.mul(0.65).add(0.35), lit)), 1);
   }
 
@@ -59,7 +59,7 @@ export function makeEffects(renderer, scene, camera, sun, on, shutter) {
     const sky = step(vec4(drawn.getTextureNode("output").rgb.sub(1.7).max(0).mul(depth.r.greaterThanEqual(1).select(1, 0)).min(20), 1), { resolutionScale: 0.25 });
     const stripes = step(radialBlur(sky, { center: place, count: int(32), decay: float(0.97), weight: float(1), exposure: float(1.6) }), { resolutionScale: 0.25 });
     const near = exp(screenUV.sub(place).mul(vec2(1.6, 1)).length().mul(-1.6));
-    picture = vec4(picture.rgb.add(stripes.rgb.mul(near).mul(facing).mul(0.9)), 1);
+    picture = vec4(picture.rgb.add(stripes.rgb.mul(vec3(0.2, 0.15, 0.1)).mul(near).mul(facing)), 1);
   }
 
   // 3. What the lens and the shutter do.
