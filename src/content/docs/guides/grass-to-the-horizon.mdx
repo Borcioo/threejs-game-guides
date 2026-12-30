@@ -13,9 +13,11 @@ import far from "../../../assets/grass/far.jpg";
 import thinned from "../../../assets/grass/thinned.jpg";
 import nearReal from "../../../assets/grass/near-real.jpg";
 import nearGround from "../../../assets/grass/near-ground.jpg";
+import edgeOff from "../../../assets/grass/edge-off.jpg";
+import edgeOn from "../../../assets/grass/edge-on.jpg";
 import rows from "../../../assets/grass/rows.jpg";
 
-**Only the grass around you has to be real.** The demo draws a dense meadow up to 40 m. Behind that the ground is flat, and its shader draws the blades. They have tips, dark gaps between them, and they bend in the wind. Only a few loose real blades stand farther away, to break up the edges of hills.
+**Only the grass around you has to be real.** The demo draws a dense meadow up to 40 m. Behind that the ground is flat, and its shader draws the blades. They have tips, dark gaps between them, and they bend in the wind. On the edges of hills, see-through tips stand out against the sky.
 
 <GrassDemo />
 
@@ -25,7 +27,7 @@ Tick **Paint real blades orange** to find the border. Then set **Behind them** t
 <LinkButton href="/threejs-game-guides/skills/threejs-grass.zip" variant="secondary" icon="download">Skill for Claude</LinkButton>
 
 <div class="pair">
-<figure><Image src={marks} alt="Orange blades get rare where the hills begin" /><figcaption>What is real, painted orange</figcaption></figure>
+<figure><Image src={marks} alt="Orange blades end where the hills begin" /><figcaption>What is real, painted orange</figcaption></figure>
 <figure><Image src={flat} alt="The same blades in front of plain green hills" /><figcaption>The same blades, but only a green color behind them</figcaption></figure>
 </div>
 
@@ -90,7 +92,7 @@ Loop({ start: int(0), end: int(12) }, ({ i }) => {
 - **`lean` is the gust.** It bends blades by the square of their height, just as for real ones. Each row also leans a random bit to one side. That makes blades cross each other; without it they look like combed hair.
 - **Rows run along x or z,** whichever the look crosses more squarely.
 - **Read with `.grad`,** from the size of a pixel on the ground. Automatic derivatives break at every row.
-- The picture is made in code: 80 blades from the side, 512 x 64, with mipmaps.
+- **Make the picture from the real blade.** The demo draws 80 of them from the side into 1024 x 64 texels, with the outline, lean and random turns that the 3D blades have. If your grass is a model, render a row of it once and use that.
 
 ### Blades grow with the distance
 
@@ -104,20 +106,39 @@ const size = exp2(floor(step));            // 1, 2, 4, 8 ...
 
 - **Go by the size of a pixel, not by meters.** We first used meters. In 4K the far hills came out smooth, because the grass faded away at a distance chosen for 1080p. In a small window they came out smooth as well, for the opposite reason.
 - **Use fixed sizes and fade between two.** Sizes that grow all the time make the meadow swim while you walk.
-- Height grows more slowly than width (`size` to the power of 0.62), or hills would grow a forest.
+- Height and the gaps between rows grow more slowly than width (`size` to the power of 0.62). With the full height, hills would grow a forest. With full gaps, slopes that face you look like a planted field.
 
 ### Looking along the ground
 
 Where a slope is nearly parallel to your look, twelve rows aren't enough to get down into the grass. The result is a smooth, bright band, easy to see in 4K. So the flatter the look, the more rows are skipped, in powers of two:
 
 ```js
-const skips = exp2(ceil(log2(abs(slope).mul(tall).div(size.mul(GAP)).mul(0.75 / STEPS).max(1))));
+const skips = exp2(ceil(log2(abs(slope).mul(tall).div(gap).mul(0.75 / STEPS).max(1))));
 ```
+
+Fade from one power of two to the next here too. A sudden change is a cut across the whole meadow.
 
 <div class="pair">
 <figure><Image src={depth} alt="Blades and dark gaps up to the hills" /><figcaption>From above, with blades in the shader</figcaption></figure>
 <figure><Image src={plain} alt="The same meadow looks like painted cloth" /><figcaption>Without, only the shared color</figcaption></figure>
 </div>
+
+### Tips above the edges
+
+<div class="pair">
+<figure><Image src={edgeOff} alt="The hill ends in a smooth line" /><figcaption>The ground alone: a clean cut</figcaption></figure>
+<figure><Image src={edgeOn} alt="Tips of grass stand out against the sky" /><figcaption>With see-through tips above it</figcaption></figure>
+</div>
+
+A shader on the ground can't draw outside of the ground. So draw the land a second time, raised by the height of the grass, transparent and without writing depth. Its shader follows the look through the rows again, this time with the true height of the land under each row:
+
+- **The look comes out on the far side:** it passed over the hill. Draw the blades it met, and leave the rest see-through.
+- **The look ends in the ground:** draw nothing. The ground has its own blades there.
+- **Let go softly between the two.** Tips have to cover the last strip in front of an edge as well.
+- **Skip everything seen from above** with `Discard` before the loop. Only flat looks can pass over an edge.
+- **Rows stand 5 m apart** here. A look over a wide hill stays among the tips for 50 m and more, and you see too little of it to notice.
+
+The demo first used loose real blades far away for this. They took 136,000 blades and still left smooth gaps.
 
 ### Match the brightness by measuring
 
@@ -137,8 +158,6 @@ One slow noise moves over the land. Where it is high, blades bend, and both blad
 
 - **Each blade has its own distance** at which it sinks into the ground. A common one would draw a circle around the player.
 - **The ground gets darker under real blades,** because there one looks between them at the roots. It turns into the far shader on the second half of the way.
-- **A loose fringe up to 280 m.** A shader on the ground can't change the edge of a hill. A third as many real blades as a thinned meadow would have there break up that line, against the sky and against the next hill. Untick **A few real ones far away** to compare.
-- **Far blades are brighter at the root,** as fewer of them stand in front of each other.
 
 ## What it costs
 
@@ -148,12 +167,12 @@ Card time at 1920 x 1080, 4x MSAA, on an AMD Radeon RX 7900 XTX:
 |---|---|---|
 | One green, no blades | 0 | 0.20 ms |
 | Shared color only, no blades | 0 | 0.26 ms |
-| Shader with rows of blades, no real ones | 0 | 0.46 ms |
-| Real blades up to 40 m | 99,000 | 0.59 ms |
-| **All, with the loose fringe** | 235,000 | **0.72 ms** |
-| For comparison: real blades up to 260 m, no fringe | 359,000 | 0.85 to 0.92 ms |
+| Shader with rows of blades, no real ones | 0 | 0.59 ms |
+| Real blades up to 40 m | 99,000 | 0.79 ms |
+| **All, with tips above the edges** | 99,000 | **0.92 ms** |
+| For comparison: real blades up to 260 m, no tips | 359,000 | 1.05 ms |
 
-So on this card the shader is a little cheaper than many thinned blades, but the main reason for it is the look. On a weak card, save in this order: no fringe, blades up to 20 m, fewer steps in the shader.
+So on this card the shader is a little cheaper than many thinned blades, but the main reason for it is the look. On a weak card, save in this order: no tips above the edges, blades up to 20 m, fewer steps in the shader.
 
 <Aside type="caution">
 A fast desktop card, and a scene with nothing else in it. We haven't measured a weak one. Times this short also depend on the clock that the card chooses, so read them as an order, not as exact ratios.
@@ -162,6 +181,7 @@ A fast desktop card, and a scene with nothing else in it. We haven't measured a 
 ## Limits
 
 - **A light border stays** if you look for it. Close up, the blades of the shader stand in rows and have no thickness when you walk past.
+- **Where the land itself ends,** the demo leaves the tips out. In a game, haze or mountains should hide that place anyway.
 - **It moves about as much as real grass.** From one picture to the next while walking, the far part changes as much as with real blades. Neither is calm; smoothing over several pictures helps both.
 - **The farthest hills** turn half into a plain color. Fully drawn, the blades there become vertical streaks, as one looks almost along the ground.
 - **Blades throw no shadows,** neither here nor on things. The gradient only stands in for it.
