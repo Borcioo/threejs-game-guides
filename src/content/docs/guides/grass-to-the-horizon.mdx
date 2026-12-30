@@ -1,0 +1,135 @@
+---
+title: "Grass to the horizon"
+description: "Real blades of grass around the player and a shader beyond them, so that a whole landscape looks like tall grass. With three.js, WebGPU and TSL."
+---
+import { Image } from "astro:assets";
+import { Aside, LinkButton } from "@astrojs/starlight/components";
+import GrassDemo from "../../../components/GrassDemo.astro";
+import marks from "../../../assets/grass/marks.jpg";
+import flat from "../../../assets/grass/flat.jpg";
+import depth from "../../../assets/grass/depth.jpg";
+import plain from "../../../assets/grass/plain.jpg";
+
+**Only the grass around you has to be real.** The demo shows about 100,000 blades, none farther away than 40 m. Everything behind them is flat ground whose shader looks like grass. The trick isn't the blades. It is that both ask the same function for their color.
+
+<GrassDemo />
+
+Tick **Paint real blades orange** to find the border. Then set **Behind them** to *One green* to see what the shader does.
+
+<LinkButton href="https://github.com/Borcioo/threejs-game-guides/tree/main/src/demos/grass" icon="github">Demo source</LinkButton>
+<LinkButton href="/threejs-game-guides/skills/threejs-grass.zip" variant="secondary" icon="download">Skill for Claude</LinkButton>
+
+<div class="pair">
+<figure><Image src={marks} alt="Orange blades end where the hills begin" /><figcaption>What is real, painted orange</figcaption></figure>
+<figure><Image src={flat} alt="The same blades in front of plain green hills" /><figcaption>The same blades, but only a green color behind them</figcaption></figure>
+</div>
+
+## Why not blades everywhere
+
+Our near meadow has 110 blades for each square meter. Up to 300 m that would be 31 million. Thinning them out with distance brings that down a lot, and the slider lets you try. But far blades are thinner than a pixel. They cost triangles, flicker, and nobody can tell them apart. What the eye does see from afar is tufts, dark gaps, patches of color and wind. A ground shader can draw all four.
+
+## 1. One function for the color
+
+This is the part that hides the border. Blades and ground both call it:
+
+```js
+grassColor({
+  at,     // place on the ground: picks patches, cloud shadow and gusts
+  share,  // how high on the blade: 0 dark root, 1 bright tip
+  up,     // normal of the GROUND, for blades as well
+  toEye,
+})
+```
+
+- **Blades use the normal of the ground.** With their own normals, each would catch the light differently. That flickers up close, and far away no flat surface can match the average.
+- **Root to tip is a gradient,** from a third of the color to all of it. It replaces the shadow that blades throw on each other.
+- **Light shines through the tips** when you look towards the sun. Put that into the shared function too, or the border shows as soon as you turn around.
+
+## 2. The ground shader
+
+### How much of the blades does one see?
+
+Look down into grass and you see dark roots. Look across it and you see only bright tips. So the ground needs a `share` as well, and it depends on the angle:
+
+```js
+const steep = up.dot(toEye).max(0.03);
+const share = float(0.74).sub(steep.div(steep.add(0.42)).mul(0.7));
+```
+
+The form follows from how far a look gets into grass before it hits a blade. The three numbers are tuned by eye until near and far agree.
+
+### Depth between the tufts
+
+<div class="pair">
+<figure><Image src={depth} alt="Tufts of grass cast dark gaps" /><figcaption>With depth</figcaption></figure>
+<figure><Image src={plain} alt="The same meadow looks like painted cloth" /><figcaption>Without</figcaption></figure>
+</div>
+
+A height map of tufts and seven steps along the look, as in [parallax mapping](/threejs-game-guides/guides/texture-depth/). Start where the look enters the grass at the height of the tips, go down, and stop at the first tuft that is higher than the look. Where it stops is `share`.
+
+```js
+const back = toEye.xz.mul(float(TALL).div(steep.max(0.14))); // limited, or flat looks would jump over tufts
+Loop({ start: int(0), end: int(7) }, ({ i }) => {
+  const now = float(1).sub(float(i).add(0.5).div(7));
+  const tuft = texture(noise, at.add(back.mul(now)).div(14)).grad(across, along).g;
+  If(tuft.greaterThan(now), () => { high.assign(now); Break(); });
+});
+```
+
+- Read with `.grad`, and take the derivatives before the loop. Otherwise the edges of tufts turn into blurred seams.
+- The demo also finds the spot *between* two steps. Without that you see terraces.
+- From 120 to 260 m the effect fades out. Tufts are smaller than a pixel there. The noise comes from a texture with mipmaps, so it turns into its mean by itself.
+
+### Wind
+
+One slow noise moves over the land. Where it is high, blades bend, and both blades and ground get a little brighter. That shine runs on over the hills without a seam, and it does more for the illusion than anything else here.
+
+## 3. The blades
+
+- **Tiles of 8 m follow the camera.** All tiles share one buffer with 7,000 random places. Each shifts it by its own amount, so no pattern repeats. Tiles out of sight are skipped.
+- **Fewer and wider with distance.** From 7 m on, the share of blades falls with the distance, and those that stay get wider by nearly as much. The places are in random order, so "draw the first n" is a thinner meadow.
+- **Positions come from the shader.** The height of the land is worked out there too. If your land is a height map, read it as a texture in the vertex shader.
+
+### Hide the border
+
+- **Each blade has its own distance** at which it sinks into the ground. A common one would draw a circle around the player.
+- **The ground gets darker under real blades,** because there one looks between them at the roots. It turns into the far shader over the last two thirds of the way.
+- **Far blades are brighter at the root,** as fewer of them stand in front of each other.
+
+## What it costs
+
+Card time at 1920 x 1080, 4x MSAA, on an AMD Radeon RX 7900 XTX:
+
+| | Blades in sight | Time |
+|---|---|---|
+| One green, no blades | 0 | 0.20 ms |
+| Grass shader without depth, no blades | 0 | 0.26 ms |
+| Grass shader with depth, no blades | 0 | 0.46 ms |
+| **All, blades up to 40 m** | 99,000 | **0.66 ms** |
+| Blades up to 160 m | 246,000 | 0.79 ms |
+| Blades up to 300 m | 403,000 | 0.98 ms |
+
+So on this card, thinned blades are cheap, even many of them. The shader is there because beyond some distance blades *look* worse, not only for speed. On a weak card, save in this order: blades up to 20 m, no depth, fewer blades per tile.
+
+<Aside type="caution">
+A fast desktop card, and a scene with nothing else in it. We haven't measured a weak one. Times this short also depend on the clock that the card chooses, so read them as an order, not as exact ratios.
+</Aside>
+
+## Limits
+
+- **Hill tops are smooth lines.** Real grass has a fuzzy edge against the sky. From 40 m on this is hardly visible in the demo; if it bothers you, plant a few wide tufts along ridges.
+- **Blades throw no shadows,** neither here nor on things. The gradient only stands in for it.
+- **Things in the far grass stand on it, not in it.** Sink them a little.
+- Paths and trampled spots need a mask that both blades and ground read.
+- It doesn't have to be grass. Near stones and a far stony shader work the same way.
+
+## Use it with a coding agent
+
+The [skill](/threejs-game-guides/skills/threejs-grass.zip) holds these rules and the code of the demo. For Claude Code, unzip it into `~/.claude/skills/`. In the Claude app, upload the zip where you manage skills.
+
+## Sources
+
+- Kévin Boulanger, Sumanta Pattanaik, Kadi Bouatouch, *Rendering Grass in Real Time with Dynamic Lighting*: blades, then slices, then a texture, with smooth changes between them.
+- Eric Wohllaib, *Procedural Grass in Ghost of Tsushima* (GDC 2021): tiles, fewer blades with distance, wind.
+
+The code of this guide is under the [MIT license](https://github.com/Borcioo/threejs-game-guides/blob/main/LICENSE). Made by Borcioo with Claude.

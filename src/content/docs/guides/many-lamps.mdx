@@ -1,0 +1,109 @@
+---
+title: "Hundreds of lamps at night"
+description: "Light a town with hundreds of lamps for the price of one light in three.js: a map for those that stand still, a short list for those that move."
+---
+import { Image } from "astro:assets";
+import { Aside, LinkButton } from "@astrojs/starlight/components";
+import LampsDemo from "../../../components/LampsDemo.astro";
+import map from "../../../assets/lamps/map.jpg";
+import real from "../../../assets/lamps/real.jpg";
+
+**Lamps that never move don't have to be lights. Work out once what they do to the ground, keep it as a small picture, and let one light read it.** In the demo, 400 lamps then cost as much as 64: next to nothing.
+
+<LampsDemo />
+
+<LinkButton href="https://github.com/Borcioo/threejs-game-guides/tree/main/src/demos/lamps" icon="github">Demo source</LinkButton>
+<LinkButton href="/threejs-game-guides/skills/threejs-many-lamps.zip" variant="secondary" icon="download">Skill for Claude</LinkButton>
+
+<div class="pair">
+<figure><Image src={map} alt="A town at night" /><figcaption>64 lamps out of a map: 0.20 ms</figcaption></figure>
+<figure><Image src={real} alt="The same town, hardly different" /><figcaption>The same lamps as lights: 1.70 ms</figcaption></figure>
+</div>
+
+| Lamps (and 8 lanterns that move) | Lights of three.js | One light with a map |
+|---|---|---|
+| 16 | 0.72 ms | 0.20 ms |
+| 32 | 1.05 ms | 0.20 ms |
+| 64 | 1.70 ms | 0.20 ms |
+| 400 | not tried, the shader gets too long | 0.20 ms |
+
+Whole frame on the card at 1920 x 1080, AMD Radeon RX 7900 XTX.
+
+## Why lights are expensive
+
+three.js works out *every* light for *every* pixel, also a lamp at the other end of town. And their number is built into the shader: switch one on by adding it to the scene, and all lit materials are compiled anew, in the middle of the game.
+
+## 1. The map
+
+A picture of the ground from above, 512 x 512 for 160 m. That is a texel every 31 cm and one megabyte. For each lamp, the script adds its light to the texels around:
+
+```js
+const falls = (away, high, reach) => {
+  const far = Math.hypot(away, high);
+  return (high ** 3 / far ** 3) * Math.max(0, 1 - (far / reach) ** 4) ** 2;
+};
+```
+
+The first part is the light of a point on level ground, the second the soft end that three.js uses. So a lamp from the map and a real one look alike.
+
+- **Shadows come free.** Before adding, check whether a house stands between the lamp and the texel, as a line against a box. Real lights would each need a shadow map of six sides. In the demo, those shine through houses.
+- **Store the square root.** Eight bits show steps in the dark. With `sqrt` when writing and a square when reading, most of the 256 values go where the eye needs them.
+- It took 77 to 123 ms for 64 lamps and 659 ms for 400. Do it while loading, in a worker, or once when building the game.
+
+## 2. One light that reads it
+
+A light of its own kind, so that every material of three.js works with it as is:
+
+```js
+class LampLightNode extends THREE.AnalyticLightNode {
+  setup(builder) {
+    const light = texture(map, positionWorld.xz.add(half).div(2 * half)).rgb;
+    builder.context.irradiance.addAssign(light.mul(light).mul(FULL));
+  }
+}
+LampLight.registerNode(LampLightNode); // or three.js leaves the light out
+```
+
+Without that last line there is no error and no light.
+
+### Walls
+
+The map only knows the ground. Three tricks make houses believable:
+
+- **Step out of the wall.** Right at a wall the map is dark, since the house stands there. Read it half a meter along the normal.
+- **Guess where the light comes from.** The map gets brighter towards the lamp. Read it twice more, 80 cm aside, and you have the direction. Walls that face it get more.
+- **Let it end above the lamps.** Fade it out from 3.2 to 6.5 m, and leave roofs dark.
+
+## 3. Lanterns that move
+
+A list of eight, always eight. Those not in use have a reach of 0. So the shader never changes. Skip early:
+
+```js
+If(far.lessThan(lamp.w), () => { /* the usual formula */ });
+```
+
+Give the list to those nearest to the player. With place and color in *one* array you also save one of the [12 uniform buffers](/threejs-game-guides/guides/tricks-and-limits/) that a shader may have.
+
+## 4. Halos
+
+What makes a lamp look bright is its glow, not the light on the ground. All halos are one instanced draw: squares that face the camera, with additive blending. Move them a little towards the eye, or the bulb cuts through them. They are cheaper than bloom, and far lamps stay visible as points.
+
+## When to use something else
+
+- **Many lights that move:** three.js has [tiled lighting](https://threejs.org/examples/#webgpu_lights_tiled) for WebGPU. It sorts lights into tiles of the screen, so each pixel sees only those near it.
+- **Hilly ground with bridges or several floors:** one map from above isn't enough. Use lightmaps with their own UV, or light probes.
+- **Under twenty lamps:** just use lights. The simplest way is fast enough.
+
+<Aside type="caution">
+One fast desktop card, no weak one. The number of lights weighs more on a weak card, as this is all work per pixel.
+</Aside>
+
+## Use it with a coding agent
+
+The [skill](/threejs-game-guides/skills/threejs-many-lamps.zip) holds these rules and the code of the demo. For Claude Code, unzip it into `~/.claude/skills/`. In the Claude app, upload the zip where you manage skills.
+
+## Sources
+
+- [three.js](https://github.com/mrdoob/three.js), MIT: `AnalyticLightNode`, `PointLightNode`.
+
+The code of this guide is under the [MIT license](https://github.com/Borcioo/threejs-game-guides/blob/main/LICENSE). Made by Borcioo with Claude.

@@ -26,6 +26,11 @@ import laying from "../../assets/laying/demo.jpg";
 import sea from "../../assets/sea/demo.jpg";
 import clouds from "../../assets/clouds/demo.jpg";
 import depth from "../../assets/depth/demo.jpg";
+import detail from "../../assets/detail/demo.jpg";
+import lamps from "../../assets/lamps/demo.jpg";
+import farland from "../../assets/farland/demo.jpg";
+import grass from "../../assets/grass/demo.jpg";
+import order from "../../assets/order/demo.jpg";
 import engine from "../../assets/engine/demo.jpg";
 
 <GuideSection image={frames} alt="A desert with thousands of stones" href="/threejs-game-guides/guides/what-slows-a-game-down/" demo="frames" skill="threejs-frame-time">
@@ -65,6 +70,30 @@ What each kind of anti-aliasing gains and loses, side by side in motion.
 
 </GuideSection>
 
+<GuideSection image={detail} alt="Trees in the distance" href="/threejs-game-guides/guides/level-of-detail/" demo="detail" skill="threejs-level-of-detail">
+
+## Level of detail without popping
+
+Thousands of trees that change their version while nobody notices.
+
+- Chosen by pixels, not by meters
+- A fade without gaps
+- Coarse versions that match
+
+</GuideSection>
+
+<GuideSection image={lamps} alt="A town at night with colored lamps" href="/threejs-game-guides/guides/many-lamps/" demo="lamps" skill="threejs-many-lamps">
+
+## Hundreds of lamps at night
+
+A lit town for the price of one light.
+
+- A map for lamps that stand still
+- A short list for those that move
+- Shadows of houses for free
+
+</GuideSection>
+
 <GuideSection image={map} alt="An island as a small model with an orange route" href="/threejs-game-guides/guides/map-as-a-miniature/" demo="map" skill="threejs-miniature-map">
 
 ## A 3D map as a miniature
@@ -86,6 +115,30 @@ Lay them into terrain by script, and drag their ends while you watch.
 - Natural bends and real slopes
 - Cut and fill
 - Bridges and fords
+
+</GuideSection>
+
+<GuideSection image={farland} alt="Hilly land with mounds in low sun" href="/threejs-game-guides/guides/far-terrain/" demo="farland" skill="threejs-far-terrain">
+
+## Big terrain, cheap far away
+
+Only the general form in the distance, bumps where you can see them.
+
+- Mounds that sink into coarse triangles
+- Shading that stays
+- Far ground painted once into a texture
+
+</GuideSection>
+
+<GuideSection image={grass} alt="A meadow of tall grass up to far hills" href="/threejs-game-guides/guides/grass-to-the-horizon/" demo="grass" skill="threejs-grass">
+
+## Grass to the horizon
+
+Real blades around you, a shader beyond, and a border nobody finds.
+
+- One color for both
+- Depth between the tufts
+- Gusts that run over the hills
 
 </GuideSection>
 
@@ -124,6 +177,26 @@ Stones and rock that stand out of a flat polygon.
 - No seams, no swimming
 
 </GuideSection>
+
+<GuideSection image={order} alt="A dark window in front of a road" href="/threejs-game-guides/guides/draw-order/" demo="order" skill="threejs-draw-order">
+
+## Glass, water, dust: who comes first
+
+Why a road glows through dark glass, and the order that fixes it.
+
+- How three.js really sorts
+- Layers instead of distance
+- Soft dust
+
+</GuideSection>
+
+## Short tricks and hard limits
+
+[Limits of WebGPU](/threejs-game-guides/guides/tricks-and-limits/) that a game runs into, and a dozen small fixes: wires, banding, flicker, stutter.
+
+## Test WebGPU without a graphics card
+
+[A page and a script](/threejs-game-guides/guides/test-without-a-card/) that start your scene on any server, take a picture and catch shader errors.
 
 <GuideSection image={engine} alt="The engine sound maker with its dials and sliders" href="/threejs-game-guides/engine-sound/" action="Try it">
 

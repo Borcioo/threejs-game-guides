@@ -1,0 +1,106 @@
+---
+title: "Test WebGPU without a graphics card"
+description: "Start a three.js WebGPU scene in headless Chromium with software rendering, take a picture and catch shader errors, on any server or in CI."
+---
+import { Image } from "astro:assets";
+import { Aside, LinkButton } from "@astrojs/starlight/components";
+
+**Chromium can run WebGPU on the processor.** So a server without a graphics card can start your game, find broken shaders and take pictures. It is slow, and it says nothing about speed. But it catches the kind of error that leaves a black screen for your players.
+
+<LinkButton href="/threejs-game-guides/skills/threejs-test-without-a-card.zip" variant="secondary" icon="download">Skill for Claude</LinkButton>
+
+## The page
+
+Draw into a target of your own and read it back. In our tests, screenshots of a WebGPU canvas came out empty in this mode.
+
+```html
+<!doctype html>
+<script type="module">
+  import * as THREE from "three/webgpu";
+  import { color } from "three/tsl";
+
+  const [width, height] = [640, 360]; // width in steps of 64, or rows are padded
+  const renderer = new THREE.WebGPURenderer();
+  await renderer.init();
+  if (!renderer.backend.isWebGPUBackend) throw new Error("this fell back to WebGL");
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x88aacc);
+  const material = new THREE.MeshBasicNodeMaterial();
+  material.colorNode = color(0xff5500);
+  scene.add(new THREE.Mesh(new THREE.TorusKnotGeometry(), material));
+  const camera = new THREE.PerspectiveCamera(50, width / height, 0.1, 100);
+  camera.position.z = 6;
+
+  const target = new THREE.RenderTarget(width, height, { samples: 4, colorSpace: THREE.SRGBColorSpace });
+  renderer.setRenderTarget(target);
+  renderer.render(scene, camera);
+  const pixels = await renderer.readRenderTargetPixelsAsync(target, 0, 0, width, height);
+
+  const canvas = Object.assign(document.createElement("canvas"), { width, height });
+  canvas.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(pixels.buffer, 0, 4 * width * height), width, height), 0, 0);
+  window.picture = canvas.toDataURL();
+</script>
+```
+
+**Check `isWebGPUBackend`.** three.js falls back to WebGL 2 without complaint. Without this line your test may be green for years and never touch WebGPU.
+
+## The script
+
+With [Playwright](https://playwright.dev) and [Vite](https://vite.dev):
+
+```js
+import { chromium } from "playwright";
+import { createServer } from "vite";
+import { writeFileSync } from "node:fs";
+
+const server = await createServer({ server: { port: 0 } });
+await server.listen();
+const browser = await chromium.launch({ args: ["--enable-unsafe-webgpu", "--use-webgpu-adapter=swiftshader"] });
+const page = await browser.newPage();
+const errors = [];
+page.on("pageerror", (error) => errors.push(error.message));
+page.on("console", (message) => message.type() === "error" && errors.push(message.text()));
+
+await page.goto(server.resolvedUrls.local[0] + "test.html");
+await page.waitForFunction(() => window.picture, null, { timeout: 120_000 });
+writeFileSync("picture.png", Buffer.from((await page.evaluate(() => window.picture)).split(",")[1], "base64"));
+await browser.close();
+await server.close();
+if (errors.length) throw new Error(errors.join("\n"));
+```
+
+We ran exactly this on a Linux server without a card: 1.5 seconds. The console matters most. Errors in shaders and in bindings arrive there, not as exceptions.
+
+## Make a game testable
+
+- **A switch that stops the clock.** Let the test hand in the time and draw single frames. Then two runs give the same picture.
+- **Seeds for everything random.**
+- **An address for a place.** Something like `?at=120,-40&time=18` saves you from playing up to the spot.
+- **Small and short.** 640 x 360 and a few frames. Our heavier demos take 1 to 10 seconds for one picture.
+- **Everything turned on once.** One start with all options on finds shaders that go over the [limits](/threejs-game-guides/guides/tricks-and-limits/).
+- **WebGL 2 as well:** `new WebGPURenderer({ forceWebGL: true })`. It is a different compiler with different faults.
+
+### Compare pictures
+
+Compare before and after of the *same* change on the *same* machine. Count the pixels that differ by more than a few steps out of 255, and **look at the picture**. "No difference" may also mean that both are black.
+
+## What it can't tell you
+
+- **Speed.** Not even which of two ways is faster. Measure that on a card.
+- **What another compiler does.** Real drivers treat undefined cases differently: a root of a negative number, a division by zero, a normal of length 0. A picture can be fine here and have black spots on a card.
+- **Very large triangles.** The depth across them was slightly wrong in our tests, enough to spoil effects that read depth. Cut large ground planes into cells.
+- **Memory.** One browser with a large game takes several gigabytes. Run them one after the other, or the machine runs out.
+
+So use it for every change, and a real card before every release.
+
+## Use it with a coding agent
+
+The [skill](/threejs-game-guides/skills/threejs-test-without-a-card.zip) holds these rules. For Claude Code, unzip it into `~/.claude/skills/`. In the Claude app, upload the zip where you manage skills.
+
+## Sources
+
+- [Playwright](https://playwright.dev), Apache 2.0. SwiftShader comes with Chromium.
+- The demos of this site are tested this way.
+
+The code of this guide is under the [MIT license](https://github.com/Borcioo/threejs-game-guides/blob/main/LICENSE). Made by Borcioo with Claude.

@@ -6,8 +6,13 @@ import { crc32 } from "node:zlib";
 const REFERENCES = {
   "threejs-antialiasing": ["src/demos/edges", "src/demos/settings"],
   "threejs-clouds-and-haze": "src/demos/clouds",
+  "threejs-draw-order": "src/demos/order",
+  "threejs-far-terrain": "src/demos/farland",
   "threejs-frame-time": "src/demos/frames",
   "threejs-graphics-settings": ["src/demos/settings", "src/demos/effects"],
+  "threejs-grass": "src/demos/grass",
+  "threejs-level-of-detail": "src/demos/detail",
+  "threejs-many-lamps": "src/demos/lamps",
   "threejs-miniature-map": "src/demos/map",
   "threejs-rivers-and-roads": "src/demos/laying",
   "threejs-realistic-sea": "src/demos/sea",

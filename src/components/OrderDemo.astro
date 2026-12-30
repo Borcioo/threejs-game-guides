@@ -1,0 +1,15 @@
+---
+import poster from "../assets/order/demo.jpg";
+import Demo from "./Demo.astro";
+---
+
+<Demo name="order" poster={poster} label="Live demo: a dark window stands in front of a road, a pond, dust and glowing arrows. A menu changes the order in which they are drawn." loading="Setting up…">
+  <label>Order <select name="order"><option value="distance">By distance, as three.js does</option><option value="layers">By layers</option></select></label>
+  <label><input type="checkbox" name="writes" /> See-through things write depth</label>
+  <label><input type="checkbox" name="soft" checked /> Soft dust</label>
+  <label><input type="checkbox" name="glass" checked /> Glass</label>
+  <label><input type="checkbox" name="road" checked /> Road</label>
+  <label><input type="checkbox" name="pond" checked /> Pond</label>
+  <label><input type="checkbox" name="dust" checked /> Dust</label>
+  <label><input type="checkbox" name="arrows" checked /> Arrows</label>
+</Demo>

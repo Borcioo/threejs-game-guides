@@ -1,6 +1,6 @@
 # three.js game guides
 
-Hands-on guides to graphics techniques for three.js games, with WebGPU and TSL. Each has a live demo, its source and a skill for coding agents.
+Hands-on guides to graphics techniques for three.js games, with WebGPU and TSL. Each has a skill for coding agents, and most have a live demo with its source.
 
 **Read them at https://borcioo.github.io/threejs-game-guides/**
 
@@ -14,6 +14,13 @@ Hands-on guides to graphics techniques for three.js games, with WebGPU and TSL. 
 | [A 3D map as a miniature](https://borcioo.github.io/threejs-game-guides/guides/map-as-a-miniature/) | [`src/demos/map`](src/demos/map) | [`skills/threejs-miniature-map`](skills/threejs-miniature-map/SKILL.md) |
 | [Graphics settings](https://borcioo.github.io/threejs-game-guides/guides/graphics-settings/) | [`src/demos/settings`](src/demos/settings) | [`skills/threejs-graphics-settings`](skills/threejs-graphics-settings/SKILL.md) |
 | [MSAA, FXAA or TAAU?](https://borcioo.github.io/threejs-game-guides/guides/msaa-fxaa-or-taau/) | [`src/demos/edges`](src/demos/edges) | [`skills/threejs-antialiasing`](skills/threejs-antialiasing/SKILL.md) |
+| [Level of detail without popping](https://borcioo.github.io/threejs-game-guides/guides/level-of-detail/) | [`src/demos/detail`](src/demos/detail) | [`skills/threejs-level-of-detail`](skills/threejs-level-of-detail/SKILL.md) |
+| [Hundreds of lamps at night](https://borcioo.github.io/threejs-game-guides/guides/many-lamps/) | [`src/demos/lamps`](src/demos/lamps) | [`skills/threejs-many-lamps`](skills/threejs-many-lamps/SKILL.md) |
+| [Big terrain, cheap far away](https://borcioo.github.io/threejs-game-guides/guides/far-terrain/) | [`src/demos/farland`](src/demos/farland) | [`skills/threejs-far-terrain`](skills/threejs-far-terrain/SKILL.md) |
+| [Grass to the horizon](https://borcioo.github.io/threejs-game-guides/guides/grass-to-the-horizon/) | [`src/demos/grass`](src/demos/grass) | [`skills/threejs-grass`](skills/threejs-grass/SKILL.md) |
+| [Glass, water, dust: who comes first](https://borcioo.github.io/threejs-game-guides/guides/draw-order/) | [`src/demos/order`](src/demos/order) | [`skills/threejs-draw-order`](skills/threejs-draw-order/SKILL.md) |
+| [Short tricks and hard limits](https://borcioo.github.io/threejs-game-guides/guides/tricks-and-limits/) | none | [`skills/threejs-tricks-and-limits`](skills/threejs-tricks-and-limits/SKILL.md) |
+| [Test WebGPU without a graphics card](https://borcioo.github.io/threejs-game-guides/guides/test-without-a-card/) | none | [`skills/threejs-test-without-a-card`](skills/threejs-test-without-a-card/SKILL.md) |
 
 ## Tools
 
