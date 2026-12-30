@@ -31,7 +31,7 @@ export function makeEdge(shape, reach) {
     const up = upAt(at).toVar();
     const flat = up.dot(toEye).toVar();
     const away = at.sub(cameraPosition.xz).length();
-    const sure = smoothstep(FLAT, FLAT * 0.7, flat).mul(smoothstep(reach.mul(0.25), reach.mul(0.6), away)).mul(smoothstep(720, 640, at.length())).toVar(); // not where the land itself ends
+    const sure = smoothstep(FLAT, FLAT * 0.7, flat).mul(smoothstep(reach.mul(0.25), reach.mul(0.6), away)).mul(smoothstep(600, 500, at.length())).toVar(); // not where the land itself ends
     If(sure.lessThan(0.01), () => { Discard(); });
 
     const { pixel, size: any } = sizeAt(entry);
