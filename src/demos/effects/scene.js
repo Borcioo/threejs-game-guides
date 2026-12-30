@@ -6,7 +6,8 @@ import { LAP, lots, makeWorld } from "../settings/world.js";
 import { EFFECTS, makeEffects } from "./effects.js";
 
 const NAMES = { hollows: "ambient occlusion", contact: "contact shadows", rays: "sun rays", focus: "depth of field", blur: "motion blur", glow: "bloom", sharp: "sharpening", fringes: "color fringes", corners: "vignette", grain: "film grain" };
-const TO_SUN = new THREE.Vector3(-0.32, 0.2, -1).normalize();
+/** Low, and just so that the wheels of the wind pumps pass in front of it. */
+const TO_SUN = new THREE.Vector3(-0.298, 0.197, -1).normalize();
 
 /** Crates and stones beside the road: corners and gaps, in which hollows and short shadows show. */
 function makeThings(scene) {
