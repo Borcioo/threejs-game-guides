@@ -118,14 +118,15 @@ export async function startEdges(canvas, { forceWebGL = false, still = false, on
         // The last two are held against the truth.
         if (n >= FRAMES - 2 && round === 0) drawSide("truth");
         compare.show();
-        const own = (await spent.catch(() => null))?.delta ?? null;
-        if (n >= WARM && n < FRAMES - 2 && own !== null) rows[i].times.push(own);
+        // The answer comes some frames later. Nobody waits for it, or the card would go idle and slow down.
+        spent.then((each) => n >= WARM && n < FRAMES - 2 && each && rows[i].times.push(each.delta), () => {});
       }
       if (round > 0) continue;
       const [now, old, real, realOld] = await Promise.all([compare.left.now, compare.left.before, compare.truth.now, compare.truth.before].map((target) => brightness(renderer, target)));
       rows[i].error = apart((k) => now[k] - real[k], now.length);
       rows[i].flicker = apart((k) => now[k] - old[k] - (real[k] - realOld[k]), now.length);
     }
+    for (let n = 0; n < 5; n++) await frame();
     for (const row of rows) if (row.times.length) row.time = row.times.sort((a, b) => a - b)[row.times.length >> 1];
     ({ way, time } = before);
     Object.assign(wish, { drive: before.drive, slow: before.slow });
