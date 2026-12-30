@@ -7,8 +7,8 @@ import { abs, Break, cameraPosition, cameraProjectionMatrix, ceil, Discard, exp2
 import { BRIGHT, FINE, tallOf, WIDE } from "./ground.js";
 import { grassColor, gustAt, height, inVertex, noise, row, tuftAt, upAt } from "./meadow.js";
 
-/** Rows that a look can cross, and meters between them for blades of real size. A look over a hill stays among the tips for some 50 m or more. */
-const [STEPS, STRIDE] = [16, 4.5];
+/** Rows that a look can cross, and meters between them for blades of real size. A look over a hill stays among the tips for 50 to 150 m. */
+const [STEPS, STRIDE] = [16, 9];
 /** Only where one looks this flat over the ground (1 is straight down). Everywhere else the skin costs next to nothing. */
 const FLAT = 0.4;
 /** The tallest tuft, as a share of the mean. */
