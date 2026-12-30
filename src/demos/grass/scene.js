@@ -20,9 +20,9 @@ export async function startGrass(canvas, { forceWebGL = false, still = false, on
   const isOn = uniform(1);
   const blades = makeBlades(marks);
   const ground = makeGround(blades.reach, isOn);
-  scene.add(ground.mesh, blades.group);
+  scene.add(ground.mesh, ground.edge, blades.group);
 
-  const wish = { drive: true, view: "low", fringe: true };
+  const wish = { drive: true, view: "low", edge: true };
   const ways = { bare: 0, flat: 1, shader: 2 };
   const times = [];
   function set(name, value) {
@@ -61,7 +61,8 @@ export async function startGrass(canvas, { forceWebGL = false, still = false, on
     camera.lookAt(a, wish.view === "down" ? heightAt(x, z) - 14 : heightAt(a, b) + high * 0.35 + 1, b);
     camera.updateMatrixWorld();
     sight.setFromProjectionMatrix(both.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem);
-    const count = blades.follow(camera.position, sight, isOn.value === 1, wish.fringe);
+    const count = blades.follow(camera.position, sight, isOn.value === 1);
+    ground.edge.visible = wish.edge && ground.way.value === 2 && ground.depth.value === 1;
     const asks = waiting < 4;
     if (asks) timer.begin();
     renderer.render(scene, camera);

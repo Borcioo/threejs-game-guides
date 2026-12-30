@@ -40,21 +40,34 @@ function makeNoise(size = 256) {
 }
 export const noise = makeNoise();
 
+/** The blade: half its width at a height, both as shares. The mesh of real blades and the picture of a row are made from it. */
+export const BLADE = [[0, 1], [0.35, 0.85], [0.7, 0.55], [1, 0]];
+/** Half a blade's width in the picture, meters (real ones get that wide some 20 m away), and how far blades lean by themselves, as a share of their height. */
+const [HALF, LEAN] = [0.015, 0.28];
+
 /**
- * A row of blades seen from the side, 64 in a picture, with smaller sizes made by hand.
+ * A row of real blades seen from the side: 2.2 m of it in a picture, with smaller sizes made by hand.
  * r: how much of the texel is covered; g: how bright the blade is there. Rows share it, each shifted by its own amount.
  */
-function makeRow(wide = 512, high = 64, blades = 80) {
+function makeRow(wide = 1024, high = 64, blades = 80, meters = 2.2) {
   let seed = 11;
   const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const [cover, tone] = [new Float32Array(wide * high), new Float32Array(wide * high)];
+  const texel = meters / wide;
+  const halfAt = (share) => {
+    const k = Math.max(1, BLADE.findIndex(([at]) => at >= share));
+    const [[a, from], [b, to]] = [BLADE[k - 1], BLADE[k]];
+    return from + ((to - from) * (share - a)) / (b - a);
+  };
   for (let i = 0; i < blades; i++) {
-    const [foot, tall, lean, thick, own] = [random() * wide, 0.45 + 0.55 * random() ** 0.7, (random() - 0.35) * 26, 2.2 + 1.6 * random(), 0.72 + 0.56 * random()];
+    // Turned at random, as real ones are: one sees more or less of the width, and of the lean.
+    const [foot, tall, turn, own] = [random() * wide, 0.5 + 0.5 * random(), 2 * Math.PI * random(), 0.72 + 0.56 * random()];
+    const [lean, thick] = [(Math.sin(turn) * LEAN * tall * TALL) / texel, (HALF * (0.35 + 0.65 * Math.abs(Math.cos(turn)))) / texel];
     for (let y = 0; y < tall * high; y++) {
-      const share = y / (tall * high);
-      const [middle, half] = [foot + lean * share * share, thick * (1 - share ** 1.6) + 0.35];
+      const share = Math.min(1, (y + 0.5) / (tall * high));
+      const [middle, half] = [foot + lean * share * share, thick * halfAt(share)];
       for (let x = Math.floor(middle - half - 1); x <= middle + half + 1; x++) {
-        const part = Math.min(1, Math.max(0, half - Math.abs(x + 0.5 - middle) + 0.5));
+        const part = Math.min(1, 2 * half, Math.max(0, half - Math.abs(x + 0.5 - middle) + 0.5));
         const k = y * wide + (((x % wide) + wide) % wide);
         tone[k] = tone[k] * (1 - part) + part * own;
         cover[k] = Math.max(cover[k], part);
