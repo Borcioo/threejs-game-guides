@@ -77,7 +77,7 @@ export function makeEffects(renderer, scene, camera, sun, on, shutter) {
 
   // 5. What happens to the finished picture.
   if (on.has("sharp")) picture = keep(sharpen(step(picture, eight), 0.8));
-  if (on.has("fringes")) picture = chromaticAberration(step(picture, eight), 0.35, null, 1);
+  if (on.has("fringes")) picture = chromaticAberration(step(picture, eight), 0.35, vec2(0.5), 1);
   if (on.has("corners")) picture = vec4(picture.rgb.mul(smoothstep(0.85, 0.3, screenUV.sub(0.5).length()).mul(0.5).add(0.5)), 1);
   if (on.has("grain")) {
     // Another pattern in each frame. In the middle tones most, as on film.

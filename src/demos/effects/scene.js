@@ -62,7 +62,7 @@ export async function startEffects(canvas, { forceWebGL = false, still = false, 
   const toward = positionWorldDirection.dot(uniform(TO_SUN));
   const sky = mix(color(0xe6b684), color(0x6f8fb4), smoothstep(-0.02, 0.45, positionWorldDirection.y));
   // The disc of the sun is much brighter than white: only so bloom can tell it from a bright wall.
-  scene.backgroundNode = sky.mul(1.1).add(vec3(1, 0.62, 0.3).mul(toward.max(0).pow(40).mul(0.9))).add(vec3(1, 0.85, 0.6).mul(smoothstep(0.99935, 0.9996, toward).mul(24)));
+  scene.backgroundNode = sky.mul(1.1).add(vec3(1, 0.62, 0.3).mul(toward.max(0).pow(40).mul(0.9))).add(vec3(1, 0.85, 0.6).mul(smoothstep(0.99972, 0.99982, toward).mul(40)));
   scene.fog = new THREE.Fog(0xd8b48e, 50, 260);
   const camera = new THREE.PerspectiveCamera(52, 1, 0.1, 500);
   const sun = new THREE.DirectionalLight(0xffc88e, 5);
