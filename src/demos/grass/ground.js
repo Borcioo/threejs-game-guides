@@ -56,9 +56,7 @@ export function makeGround(reach, blades) {
     const [slope, drift] = [select(isX, flat.x, flat.y), select(isX, flat.y, flat.x)];
     const tall = tallOf(size);
     const gap = gapOf(size).mul(skips).toVar();
-    // Rows wind a little. Straight ones look like a planted field on a slope that faces the eye.
-    const winds = texture(noise, at.div(size.pow(0.62).mul(26))).level(0).b.sub(0.5).mul(gapOf(size)).mul(5);
-    const forth = select(isX, at.x, at.y).add(winds);
+    const forth = select(isX, at.x, at.y);
     // From the ground back to where the look comes in at the tips; first row on that way.
     const inside = forth.add(slope.mul(tall));
     const way = sign(slope).negate();
