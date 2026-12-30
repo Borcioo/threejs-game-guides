@@ -40,8 +40,8 @@ function gravel(anisotropy) {
   }
   return Object.assign(new THREE.DataTexture(data, size, size), { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, magFilter: THREE.LinearFilter, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true, colorSpace: THREE.SRGBColorSpace, anisotropy, needsUpdate: true });
 }
-/** Half as wide as a wire has to be at least, in drawn pixels. 0 leaves wires as thin as they are. */
-export const thinnest = uniform(0);
+/** Half as wide as a wire has to be at least, in drawn pixels. 0.5 makes it one pixel, 0 leaves wires as thin as they are. */
+export const thinnest = uniform(0.5);
 /** How many lines are really drawn. */
 export const drawnLines = uniform(1080);
 /** A wire that is thinner than a pixel is hit by some pixels and missed by others: it breaks into dots. This makes it a pixel wide where it would be thinner. */
