@@ -7,11 +7,11 @@ import { grassColor, gustAt, heightAt, noise, plain, row, TALL, tuftAt, upAt } f
 const STEPS = 12;
 /**
  * Up to this many meters for a pixel the blades of the shader are as large as real ones; at twice as many, twice as large.
- * With this camera that is at 22 m in 1080p and at 44 m in 4K: a sharper screen gets finer grass.
+ * With this camera that is at 14 m in 1080p and at 28 m in 4K: a sharper screen gets finer grass.
  */
-const FINE = 0.019;
+const FINE = 0.012;
 /** Meters between two rows, and along one picture of 80 blades. */
-const [GAP, WIDE] = [0.16, 2.2];
+const [GAP, WIDE] = [0.21, 2.2];
 /** Brings it to the brightness of real blades at the same place (`blades` up to 260 m against 10 m). */
 const BRIGHT = 1.2;
 
@@ -43,7 +43,7 @@ export function makeGround(reach, blades) {
     const isX = abs(toEye.x).greaterThan(abs(toEye.z));
     const [forth, aside] = [select(isX, at.x, at.y), select(isX, at.y, at.x)];
     const [slope, drift] = [select(isX, flat.x, flat.y), select(isX, flat.y, flat.x)];
-    const tall = float(TALL).mul(size.sqrt());
+    const tall = float(TALL).mul(size.pow(0.62));
     // A flat look would pass over all rows before it is down in the grass. Then only every second row stands there, or every fourth ...
     const skips = exp2(ceil(log2(abs(slope).mul(tall).div(size.mul(GAP)).mul(0.75 / STEPS).max(1))));
     const gap = size.mul(GAP).mul(skips).toVar();
