@@ -64,11 +64,11 @@ export function makePond() {
 
 /** Dust that drifts over the road. All puffs are one draw; they are so thin that their order among each other can't be seen. */
 export function makeDust() {
-  const count = 46;
+  const count = 24;
   const places = new Float32Array(4 * count);
   for (let i = 0; i < count; i++) {
     const t = ((i * 0.618) % 1) * 2 - 1;
-    places.set([2 + 6 * t, 0.5 + 1.3 * ((i * 0.377) % 1), -9 + 5 * (((i * 0.733) % 1) * 2 - 1), 2.4 + 2.6 * ((i * 0.271) % 1)], 4 * i);
+    places.set([2 + 6 * t, 0.2 + 0.8 * ((i * 0.377) % 1), -9 + 5 * (((i * 0.733) % 1) * 2 - 1), 2.4 + 2.6 * ((i * 0.271) % 1)], 4 * i);
   }
   const place = instancedBufferAttribute(new THREE.InstancedBufferAttribute(places, 4));
   const material = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false });
@@ -80,11 +80,11 @@ export function makeDust() {
   const uneven = wave(uv().mul(7).add(varying(place.xz).mul(3)), 1).mul(0.5).add(0.5);
   // How far behind this puff the next solid thing is.
   const behind = perspectiveDepthToViewZ(viewportDepthTexture(screenUV).r, cameraNear, cameraFar).negate();
-  const room = behind.add(varying(corner.z)).div(0.9).clamp(0, 1);
-  material.colorNode = vec3(0.86, 0.7, 0.5);
-  material.opacityNode = smoothstep(1, 0.1, away).mul(uneven).mul(0.55).mul(mix(float(1), room, soft));
+  const room = behind.add(varying(corner.z)).div(3).clamp(0, 1);
+  material.colorNode = vec3(0.62, 0.4, 0.22);
+  material.opacityNode = smoothstep(1, 0.1, away).mul(uneven).mul(0.8).mul(mix(float(1), room, soft));
   const mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), material, count);
-  mesh.position.set(2, 1, -9);
+  mesh.position.set(2, 0.6, -9); // only for the order: the shader above places the puffs
   mesh.frustumCulled = false;
   return mesh;
 }

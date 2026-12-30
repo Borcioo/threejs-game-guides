@@ -138,7 +138,7 @@ export async function startFarland(canvas, { forceWebGL = false, still = false, 
   const times = [];
   let [way, last, frame, waiting] = [0, performance.now(), 0, 0];
   function draw(now = performance.now()) {
-    const seconds = Math.min(0.1, (now - last) / 1000);
+    const seconds = Math.min(0.1, Math.max(0, now - last) / 1000);
     last = now;
     const { clientWidth: w, clientHeight: h } = canvas;
     const ratio = Math.min(2, devicePixelRatio);

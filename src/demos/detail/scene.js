@@ -119,7 +119,7 @@ export async function startDetail(canvas, { forceWebGL = false, still = false, o
 
   let [way, last, frame, since] = [60, performance.now(), 0, performance.now()];
   function draw(now = performance.now()) {
-    const seconds = Math.min(0.1, (now - last) / 1000);
+    const seconds = Math.min(0.1, Math.max(0, now - last) / 1000);
     last = now;
     const { clientWidth: w, clientHeight: h } = canvas;
     const ratio = Math.min(2, devicePixelRatio);
