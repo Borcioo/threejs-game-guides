@@ -28,8 +28,8 @@ export async function startSettings(canvas, { forceWebGL = false, still = false,
 
   let values = { ...LEVELS.ultra, upscaler: "fsr1", isSteady: true };
   const adapt = new Adapt();
-  /** `finer`: mip levels below what the resolution asks for, when frames are joined. */
-  const wish = { drive: true, adapt: false, finer: 0.7 };
+  /** `finer`: mip levels below what the resolution asks for, when frames are joined. `sharpen`: percent after joining them, or null for what fits. */
+  const wish = { drive: true, adapt: false, finer: 0.7, sharpen: null };
   let picture = null;
   let used = null;
   function use(next) {
@@ -41,6 +41,9 @@ export async function startSettings(canvas, { forceWebGL = false, still = false,
     } else if (used.scale !== now.scale) picture.rescale(now.scale);
     // As for the pixels that are shown. Joined pictures each look at another spot of a pixel, so they take a little more.
     mipBias.value = Math.log2(now.scale / 100) - (now.smoothing === "taau" ? wish.finer : 0);
+    // Fewer drawn pixels are softer: 0 % at full size, 70 % at two thirds and below. The node counts from 2, the least, to 0.
+    const sharpen = wish.sharpen ?? Math.min(70, 2.1 * (100 - now.scale));
+    tuning.sharpness.value = 2 - sharpen / 50;
     if (used?.shadows !== now.shadows) {
       // The light stays a light with a shadow, or every material would need another shader. Without one it is just never dark.
       sun.shadow.intensity = now.shadows ? 1 : 0;
@@ -133,6 +136,7 @@ export async function startSettings(canvas, { forceWebGL = false, still = false,
     else if (name === "work") work.value = value ? 400 : 0;
     else if (name in tuning) tuning[name].value = Number(value);
     else if (name === "at") way = Number(value);
+    else if (name === "sharpen") wish.sharpen = value === "auto" ? null : Number(value);
     else if (name === "finer") wish.finer = Number(value);
     else if (name === "wires") thinnest.value = value ? 0.5 : 0;
     else if (name === "drive" || name === "adapt") {

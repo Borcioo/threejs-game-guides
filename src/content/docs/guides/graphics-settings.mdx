@@ -13,6 +13,7 @@ import msaa from "../../../assets/settings/msaa.jpg";
 import taau from "../../../assets/settings/taau50.jpg";
 import stretch from "../../../assets/settings/stretch50.jpg";
 import fsr from "../../../assets/settings/fsr50.jpg";
+import stock from "../../../assets/settings/taau50-stock.jpg";
 import wires from "../../../assets/settings/taau50-wires.jpg";
 import wide from "../../../assets/settings/taau50wide-wires.jpg";
 
@@ -59,15 +60,35 @@ drawn.setResolutionScale(share);
 Then something has to make it large again. That is where the picture is won or lost.
 
 <div class="pair not-content">
-  <figure><Image src={stretch} alt="A lattice tower of a wind pump, blurred and full of gaps" /><figcaption>50 %, stretched</figcaption></figure>
-  <figure><Image src={fsr} alt="The same tower with sharper edges, but the same gaps" /><figcaption>50 %, FSR 1</figcaption></figure>
-  <figure><Image src={taau} alt="The same tower with all of its struts; the turning wheel is frayed" /><figcaption>50 %, TAAU</figcaption></figure>
+  <figure><Image src={stretch} alt="The foot of a lattice tower behind a fence, coarse and full of gaps" /><figcaption>50 %, stretched</figcaption></figure>
+  <figure><Image src={fsr} alt="The same tower with firmer edges, but struts in dashes and grass turned to blots" /><figcaption>50 %, FSR 1</figcaption></figure>
+  <figure><Image src={taau} alt="The same tower with all of its struts, whole wires and fine grass" /><figcaption>50 %, TAAU tuned for motion</figcaption></figure>
   <figure><Image src={msaa} alt="The same tower drawn at full size" /><figcaption>100 %, MSAA, for comparison</figcaption></figure>
 </div>
 
 **Stretching** makes everything soft. **FSR 1** finds edges and sharpens them, but it only knows the current frame, so a strut that fell between two pixels stays lost. **TAAU** moves the camera by a fraction of a pixel in each frame and joins the frames. After a while, it has seen the struts that a single frame misses.
 
-The price of TAAU is motion. Frames are joined along a velocity for each pixel, and where that is missing or wrong, things smear. The frayed wheel above is the worst case: these pictures were taken at about one frame per second, so it had jumped far between two frames.
+All pictures here were taken on a graphics card while driving at 25 km/h, 60 frames a second.
+
+### TAAU: better or just cheaper?
+
+Both, depending on what you compare it with. It is an advanced technique, a relative of FSR 2 and 3 and of DLSS 2. At the **same number of drawn pixels** it looks much better than the others. But at 50 % it starts from a quarter of the pixels, and even the best method can't quite reach a picture that has all of them. So it belongs into the low levels because it saves the most there, not because it is a bad filter. The top level draws every pixel four times over with MSAA.
+
+There is a catch: **the node of three.js, used as it comes, blurs everything in motion.** It joins about 40 frames, and moving the old picture along blurs it a little each time.
+
+<div class="pair not-content">
+  <figure><Image src={stock} alt="The tower and the grass washed out, with black dots" /><figcaption>50 %, TAAU as it comes, driving</figcaption></figure>
+  <figure><Image src={taau} alt="The same place, sharp" /><figcaption>50 %, the same node with four changes</figcaption></figure>
+</div>
+
+The changes are in `steady.js`, and **TAAU tuned for motion** in the demo switches them:
+
+1. Where something moves, the newest frame weighs 0.3 instead of 0.025, so only a few frames are joined.
+2. The old picture is read along a curve (Catmull-Rom), not straight between its pixels.
+3. For what moves, each pixel looks a bit further around, or a grid shows up on the ground.
+4. The result is sharpened, the more the fewer pixels were drawn.
+
+They cost 0.13 ms at 1080p and about 0.3 ms at 4K on our card. What is left is a slight raggedness on wires and dark specks beside things that pass close by.
 
 ### Order matters
 
@@ -99,7 +120,7 @@ TAAU can take a bit more, because it averages. AMD suggests a whole level more f
 ## 3. Smoothing edges
 
 <div class="pair not-content">
-  <figure><Image src={none} alt="Tower with stair-stepped struts" /><figcaption>None</figcaption></figure>
+  <figure><Image src={none} alt="Tower with stair-stepped struts and grass made of dots" /><figcaption>None</figcaption></figure>
   <figure><Image src={fxaa} alt="Tower with slightly softened struts" /><figcaption>FXAA</figcaption></figure>
 </div>
 
@@ -107,7 +128,7 @@ TAAU can take a bit more, because it averages. AMD suggests a whole level more f
 |---|---|---|
 | FXAA | cheap, works everywhere | thin things: it smooths what is there and can't bring back what is missing |
 | MSAA 4x | edges, calm while moving | costs memory and time; doesn't help shimmering inside a surface |
-| TAAU | everything that stands still, and it upscales in the same step | fast motion, things without velocity |
+| TAAU | thin things and grass, and it upscales in the same step | needs tuning for motion; things without velocity smear |
 
 ### Wires that don't break
 
@@ -154,10 +175,10 @@ Measured with this demo on a Radeon RX 7900 XTX, WebGPU, time of the card for a 
 | Ultra | 1.05 ms | 1.70 ms | 1.51 ms | 3.4 ms |
 | High | 0.72 | 1.31 | 1.18 | 3.0 |
 | Medium | 0.5 | 0.98 | 0.92 | 2.5 |
-| Low | 0.52 | **1.25** | 0.7 | 2.0 |
-| Lowest | 0.39 | 0.98 | 0.46 | 1.4 |
+| Low | 0.66 | **1.57** | 0.79 | 2.3 |
+| Lowest | 0.52 | 1.31 | 0.59 | 1.7 |
 
-Look at *Low* at 4K in the light scene: it is **slower** than *Medium*, with less than half of the pixels. TAAU itself costs time for each pixel of the screen, and it can only win back what the scene costs per pixel. If your pixels are cheap, upscaling makes the game slower. Measure before you offer it as a performance option.
+Look at *Low* at 4K in the light scene: it is **slower** than *Medium*, with less than half of the pixels. Even at 1080p it is. TAAU itself costs time for each pixel of the screen, and it can only win back what the scene costs per pixel. If your pixels are cheap, upscaling makes the game slower. Measure before you offer it as a performance option.
 
 Single changes, starting from *Ultra*:
 
@@ -168,9 +189,11 @@ Single changes, starting from *Ultra*:
 | No shadows | 1.31 | 3.3 |
 | No smoothing instead of MSAA | 1.11 | 2.7 |
 | FXAA instead of MSAA | 1.38 | 2.9 |
-| TAAU at 100 % | 1.90 | 3.5 |
-| TAAU at 67 % | 1.64 | 2.4 |
-| TAAU at 50 % | 1.51 | 1.9 |
+| TAAU at 100 % | 2.29 | 3.9 |
+| TAAU at 67 % | 1.97 | 2.7 |
+| TAAU at 50 % | 1.84 | 2.2 |
+| FXAA and FSR 1 at 67 % | 1.57 | 2.3 |
+| FXAA and FSR 1 at 50 % | 1.44 | 1.8 |
 
 For comparison, our game, where the ground is far more expensive still. At the start of a race at 4K, *Ultra* took 9.6 ms, *High* 7.7, *Medium* 6.8, *Low* 3.2 and *Lowest* 2.2. Resolution and smoothing saved the most by far. View distance brought next to nothing, although it is the first thing many players turn down.
 
@@ -199,7 +222,6 @@ Only choose for players who have never touched the settings. Their own choice is
 - **TAAU smears what follows the camera,** like the player's own car. The node treats the world as still when it compares depths. Our game has its own version for that reason.
 - **FSR 1 makes dots of noise sharper.** It needs a smoothed picture. Use at least FXAA below it.
 - **The first frames after a change are slow.** Leave them out when you measure. The demo skips 12.
-- **Too long a memory.** We joined 24 to 40 frames at first; sand turned to mush while driving. About 5 frames are enough where something moves, all of them where it stands still.
 
 <Aside type="note">
 We left out frame generation, screen-space reflections and screen-space global illumination. A page gets one turn per refresh of the screen and one queue to the card, so a frame put in between would wait behind the next real one. The other two cost more than they add to a sunny desert. DLSS isn't available to web pages.
@@ -207,7 +229,7 @@ We left out frame generation, screen-space reflections and screen-space global i
 
 ## Limits of these numbers
 
-One fast desktop card. Weak ones have less memory bandwidth, so MSAA and large shadow maps probably cost them more in proportion; we have not measured that. The pictures were drawn by a software renderer, which gives the same edges as a card. Times come from the real card.
+One fast desktop card. Weak ones have less memory bandwidth, so MSAA and large shadow maps probably cost them more in proportion; we have not measured that. Only the two pictures of the power lines were drawn by a software renderer.
 
 ## Use it with a coding agent
 
