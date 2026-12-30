@@ -11,6 +11,8 @@ import depth from "../../../assets/grass/depth.jpg";
 import plain from "../../../assets/grass/plain.jpg";
 import far from "../../../assets/grass/far.jpg";
 import thinned from "../../../assets/grass/thinned.jpg";
+import nearReal from "../../../assets/grass/near-real.jpg";
+import nearGround from "../../../assets/grass/near-ground.jpg";
 import rows from "../../../assets/grass/rows.jpg";
 
 **Only the grass around you has to be real.** The demo draws a dense meadow up to 40 m. Behind that the ground is flat, and its shader draws the blades. They have tips, dark gaps between them, and they bend in the wind. Only a few loose real blades stand farther away, to break up the edges of hills.
@@ -59,6 +61,13 @@ grassColor({
 
 Our first version painted only what we thought one sees from afar: patches of color, tufts, dark gaps. It looked like a carpet behind a meadow. **The far part has to show long single blades too,** or the eye finds the change at once.
 
+A good test is to turn the real blades off and look at your feet. If the bare ground passes for grass there, it does so far away:
+
+<div class="pair">
+<figure><Image src={nearReal} alt="A meadow of real blades" /><figcaption>Real blades in front, the shader behind them</figcaption></figure>
+<figure><Image src={nearGround} alt="The same meadow, drawn on flat ground" /><figcaption>Only flat ground with the shader</figcaption></figure>
+</div>
+
 ### Rows of blades that aren't there
 
 Think of rows of cards on the ground, each with a picture of grass seen from the side. The shader walks along the look from the point where it enters the grass, row by row, and reads that picture where the look crosses each card. The first blade it meets is the one you see.
@@ -78,7 +87,7 @@ Loop({ start: int(0), end: int(12) }, ({ i }) => {
 
 - **`share` is the height at which the look ends.** It goes into the same color function as for real blades, so tips come out bright and gaps dark.
 - **`own` shifts each row** by a random amount, and `top` gives tufts their own height. Without these you see a fence.
-- **`lean` is the gust.** It bends blades by the square of their height, just as for real ones.
+- **`lean` is the gust.** It bends blades by the square of their height, just as for real ones. Each row also leans a random bit to one side. That makes blades cross each other; without it they look like combed hair.
 - **Rows run along x or z,** whichever the look crosses more squarely.
 - **Read with `.grad`,** from the size of a pixel on the ground. Automatic derivatives break at every row.
 - The picture is made in code: 80 blades from the side, 512 x 64, with mipmaps.
@@ -152,7 +161,7 @@ A fast desktop card, and a scene with nothing else in it. We haven't measured a 
 
 ## Limits
 
-- **A light border stays** if you look for it. Real blades cross each other in all directions, those of the shader stand in rows.
+- **A light border stays** if you look for it. Close up, the blades of the shader stand in rows and have no thickness when you walk past.
 - **It moves about as much as real grass.** From one picture to the next while walking, the far part changes as much as with real blades. Neither is calm; smoothing over several pictures helps both.
 - **In 1080p the farthest hills,** from 300 m on, fade to a plain color. There a tuft is only a few pixels.
 - **Blades throw no shadows,** neither here nor on things. The gradient only stands in for it.
