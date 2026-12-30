@@ -9,8 +9,11 @@ import marks from "../../../assets/grass/marks.jpg";
 import flat from "../../../assets/grass/flat.jpg";
 import depth from "../../../assets/grass/depth.jpg";
 import plain from "../../../assets/grass/plain.jpg";
+import far from "../../../assets/grass/far.jpg";
+import thinned from "../../../assets/grass/thinned.jpg";
+import rows from "../../../assets/grass/rows.jpg";
 
-**Only the grass around you has to be real.** The demo shows about 100,000 blades, none farther away than 40 m. Everything behind them is flat ground whose shader looks like grass. The trick isn't the blades. It is that both ask the same function for their color.
+**Only the grass around you has to be real.** The demo draws a dense meadow up to 40 m. Behind that the ground is flat, and its shader draws the blades. They have tips, dark gaps between them, and they bend in the wind. Only a few loose real blades stand farther away, to break up the edges of hills.
 
 <GrassDemo />
 
@@ -20,13 +23,18 @@ Tick **Paint real blades orange** to find the border. Then set **Behind them** t
 <LinkButton href="/threejs-game-guides/skills/threejs-grass.zip" variant="secondary" icon="download">Skill for Claude</LinkButton>
 
 <div class="pair">
-<figure><Image src={marks} alt="Orange blades end where the hills begin" /><figcaption>What is real, painted orange</figcaption></figure>
+<figure><Image src={marks} alt="Orange blades get rare where the hills begin" /><figcaption>What is real, painted orange</figcaption></figure>
 <figure><Image src={flat} alt="The same blades in front of plain green hills" /><figcaption>The same blades, but only a green color behind them</figcaption></figure>
 </div>
 
 ## Why not blades everywhere
 
-Our near meadow has 110 blades for each square meter. Up to 300 m that would be 31 million. Thinning them out with distance brings that down a lot, and the slider lets you try. But far blades are thinner than a pixel. They cost triangles, flicker, and nobody can tell them apart. What the eye does see from afar is tufts, dark gaps, patches of color and wind. A ground shader can draw all four.
+Our near meadow has 110 blades for each square meter. Up to 300 m that would be 31 million, so far blades have to be thinned out and made wider. That is cheap enough on a fast card, but it doesn't look right:
+
+<div class="pair">
+<figure><Image src={thinned} alt="Blunt wide blades with dark holes between them" /><figcaption>Real blades, thinned out, from about 40 m on</figcaption></figure>
+<figure><Image src={rows} alt="Fine long blades without holes" /><figcaption>The shader at the same place, no real blades at all</figcaption></figure>
+</div>
 
 ## 1. One function for the color
 
@@ -45,40 +53,66 @@ grassColor({
 - **Root to tip is a gradient,** from a third of the color to all of it. It replaces the shadow that blades throw on each other.
 - **Light shines through the tips** when you look towards the sun. Put that into the shared function too, or the border shows as soon as you turn around.
 
-## 2. The ground shader
+## 2. The ground shader draws blades
 
-### How much of the blades does one see?
+<figure><Image src={far} alt="Long blades of grass on all hills up to the sky" /><figcaption>A part of a 4K picture, pixel for pixel. Almost everything here is the shader.</figcaption></figure>
 
-Look down into grass and you see dark roots. Look across it and you see only bright tips. So the ground needs a `share` as well, and it depends on the angle:
+Our first version painted only what we thought one sees from afar: patches of color, tufts, dark gaps. It looked like a carpet behind a meadow. **The far part has to show long single blades too,** or the eye finds the change at once.
 
-```js
-const steep = up.dot(toEye).max(0.03);
-const share = float(0.74).sub(steep.div(steep.add(0.42)).mul(0.7));
-```
+### Rows of blades that aren't there
 
-The form follows from how far a look gets into grass before it hits a blade. The three numbers are tuned by eye until near and far agree.
-
-### Depth between the tufts
-
-<div class="pair">
-<figure><Image src={depth} alt="Tufts of grass cast dark gaps" /><figcaption>With depth</figcaption></figure>
-<figure><Image src={plain} alt="The same meadow looks like painted cloth" /><figcaption>Without</figcaption></figure>
-</div>
-
-A height map of tufts and seven steps along the look, as in [parallax mapping](/threejs-game-guides/guides/texture-depth/). Start where the look enters the grass at the height of the tips, go down, and stop at the first tuft that is higher than the look. Where it stops is `share`.
+Think of rows of cards on the ground, each with a picture of grass seen from the side. The shader walks along the look from the point where it enters the grass, row by row, and reads that picture where the look crosses each card. The first blade it meets is the one you see.
 
 ```js
-const back = toEye.xz.mul(float(TALL).div(steep.max(0.14))); // limited, or flat looks would jump over tufts
-Loop({ start: int(0), end: int(7) }, ({ i }) => {
-  const now = float(1).sub(float(i).add(0.5).div(7));
-  const tuft = texture(noise, at.add(back.mul(now)).div(14)).grad(across, along).g;
-  If(tuft.greaterThan(now), () => { high.assign(now); Break(); });
+Loop({ start: int(0), end: int(12) }, ({ i }) => {
+  const number = first.add(way.mul(float(i)));        // which row
+  const share = number.mul(gap).sub(forth).div(slope).div(tall); // height of the look there, 1 = tips
+  If(share.lessThan(0.02).or(seen.greaterThan(0.97)), () => { Break(); });
+  const place = aside.add(drift.mul(share).mul(tall)); // where along the row
+  const blade = texture(row, vec2(place.sub(lean).div(wide).add(own), share.div(top))).grad(across, along);
+  const part = blade.r.mul(seen.oneMinus());           // blade.r: is there a blade?
+  seen.addAssign(part);
+  high.addAssign(part.mul(share));                     // becomes `share` for grassColor()
 });
 ```
 
-- Read with `.grad`, and take the derivatives before the loop. Otherwise the edges of tufts turn into blurred seams.
-- The demo also finds the spot *between* two steps. Without that you see terraces.
-- From 120 to 260 m the effect fades out. Tufts are smaller than a pixel there. The noise comes from a texture with mipmaps, so it turns into its mean by itself.
+- **`share` is the height at which the look ends.** It goes into the same color function as for real blades, so tips come out bright and gaps dark.
+- **`own` shifts each row** by a random amount, and `top` gives tufts their own height. Without these you see a fence.
+- **`lean` is the gust.** It bends blades by the square of their height, just as for real ones.
+- **Rows run along x or z,** whichever the look crosses more squarely.
+- **Read with `.grad`,** from the size of a pixel on the ground. Automatic derivatives break at every row.
+- The picture is made in code: 80 blades from the side, 512 x 64, with mipmaps.
+
+### Blades grow with the distance
+
+A real blade at 200 m is thinner than a pixel. It would flicker or blur into one color. So at twice the distance, everything is twice as large. It isn't true to size, but it is what the eye takes for grass.
+
+```js
+const step = log2(pixel.div(FINE).max(1)); // pixel: meters that one pixel covers here
+const size = exp2(floor(step));            // 1, 2, 4, 8 ...
+// draw `size`, and fade into `size * 2` over the last part of each step
+```
+
+- **Go by the size of a pixel, not by meters.** We first used meters. In 4K the far hills came out smooth, because the grass faded away at a distance chosen for 1080p.
+- **Use fixed sizes and fade between two.** Sizes that grow all the time make the meadow swim while you walk.
+- Height grows more slowly than width (`size` to the power of 0.62), or hills would grow a forest.
+
+### Looking along the ground
+
+Where a slope is nearly parallel to your look, twelve rows aren't enough to get down into the grass. The result is a smooth, bright band, easy to see in 4K. So the flatter the look, the more rows are skipped, in powers of two:
+
+```js
+const skips = exp2(ceil(log2(abs(slope).mul(tall).div(size.mul(GAP)).mul(0.75 / STEPS).max(1))));
+```
+
+<div class="pair">
+<figure><Image src={depth} alt="Blades and dark gaps up to the hills" /><figcaption>From above, with blades in the shader</figcaption></figure>
+<figure><Image src={plain} alt="The same meadow looks like painted cloth" /><figcaption>Without, only the shared color</figcaption></figure>
+</div>
+
+### Match the brightness by measuring
+
+Take one picture with real blades up to 260 m and one with none, then compare the mean color of the same strip in both. Ours were a tenth too dark, which showed as a border although all colors came from one function. One factor (`BRIGHT`) fixed it.
 
 ### Wind
 
@@ -93,7 +127,8 @@ One slow noise moves over the land. Where it is high, blades bend, and both blad
 ### Hide the border
 
 - **Each blade has its own distance** at which it sinks into the ground. A common one would draw a circle around the player.
-- **The ground gets darker under real blades,** because there one looks between them at the roots. It turns into the far shader over the last two thirds of the way.
+- **The ground gets darker under real blades,** because there one looks between them at the roots. It turns into the far shader on the second half of the way.
+- **A loose fringe up to 280 m.** A shader on the ground can't change the edge of a hill. A third as many real blades as a thinned meadow would have there break up that line, against the sky and against the next hill. Untick **A few real ones far away** to compare.
 - **Far blades are brighter at the root,** as fewer of them stand in front of each other.
 
 ## What it costs
@@ -103,13 +138,13 @@ Card time at 1920 x 1080, 4x MSAA, on an AMD Radeon RX 7900 XTX:
 | | Blades in sight | Time |
 |---|---|---|
 | One green, no blades | 0 | 0.20 ms |
-| Grass shader without depth, no blades | 0 | 0.26 ms |
-| Grass shader with depth, no blades | 0 | 0.46 ms |
-| **All, blades up to 40 m** | 99,000 | **0.66 ms** |
-| Blades up to 160 m | 246,000 | 0.79 ms |
-| Blades up to 300 m | 403,000 | 0.98 ms |
+| Shared color only, no blades | 0 | 0.26 ms |
+| Shader with rows of blades, no real ones | 0 | 0.46 ms |
+| Real blades up to 40 m | 99,000 | 0.59 ms |
+| **All, with the loose fringe** | 235,000 | **0.72 ms** |
+| For comparison: real blades up to 260 m, no fringe | 359,000 | 0.85 to 0.92 ms |
 
-So on this card, thinned blades are cheap, even many of them. The shader is there because beyond some distance blades *look* worse, not only for speed. On a weak card, save in this order: blades up to 20 m, no depth, fewer blades per tile.
+So on this card the shader is a little cheaper than many thinned blades, but the main reason for it is the look. On a weak card, save in this order: no fringe, blades up to 20 m, fewer steps in the shader.
 
 <Aside type="caution">
 A fast desktop card, and a scene with nothing else in it. We haven't measured a weak one. Times this short also depend on the clock that the card chooses, so read them as an order, not as exact ratios.
@@ -117,7 +152,9 @@ A fast desktop card, and a scene with nothing else in it. We haven't measured a 
 
 ## Limits
 
-- **Hill tops are smooth lines.** Real grass has a fuzzy edge against the sky. From 40 m on this is hardly visible in the demo; if it bothers you, plant a few wide tufts along ridges.
+- **A light border stays** if you look for it. Real blades cross each other in all directions, those of the shader stand in rows.
+- **It moves about as much as real grass.** From one picture to the next while walking, the far part changes as much as with real blades. Neither is calm; smoothing over several pictures helps both.
+- **In 1080p the farthest hills,** from 300 m on, fade to a plain color. There a tuft is only a few pixels.
 - **Blades throw no shadows,** neither here nor on things. The gradient only stands in for it.
 - **Things in the far grass stand on it, not in it.** Sink them a little.
 - Paths and trampled spots need a mask that both blades and ground read.
@@ -130,6 +167,7 @@ The [skill](/threejs-game-guides/skills/threejs-grass.zip) holds these rules and
 ## Sources
 
 - Kévin Boulanger, Sumanta Pattanaik, Kadi Bouatouch, *Rendering Grass in Real Time with Dynamic Lighting*: blades, then slices, then a texture, with smooth changes between them.
+- Ralf Habel, Michael Wimmer, Stefan Jeschke, *Instant Animated Grass* (WSCG 2007): rows of blades inside the shader of the ground, the idea behind section 2.
 - Eric Wohllaib, *Procedural Grass in Ghost of Tsushima* (GDC 2021): tiles, fewer blades with distance, wind.
 
 The code of this guide is under the [MIT license](https://github.com/Borcioo/threejs-game-guides/blob/main/LICENSE). Made by Borcioo with Claude.

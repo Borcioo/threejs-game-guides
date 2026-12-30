@@ -11,7 +11,7 @@ Written and tested with three.js r188. Guide with pictures: https://borcioo.gith
 |---|---|
 | `reference/meadow.js` | shared by both: height of the land, noise, wind, `grassColor()` |
 | `reference/blades.js` | tiles of real blades, thinned out by distance |
-| `reference/ground.js` | the far shader with depth between the tufts |
+| `reference/ground.js` | the far shader: a walk through rows of blades |
 
 ## Rules
 
@@ -21,9 +21,11 @@ Written and tested with three.js r188. Guide with pictures: https://borcioo.gith
 4. Fewer blades with distance, wider by nearly as much. Random order in the buffer, so the first n are a thinner meadow.
 5. Each blade has its own distance where it sinks in. Never one border for all.
 6. Gusts come from one noise that bends blades and brightens both.
-7. March through tufts with `.grad` from derivatives taken before the loop, limit the shift, and fade the effect where a tuft is smaller than a pixel.
-8. If the land is a height map, replace `height()` and `heightAt()` together. They must agree.
+7. The far shader must show long single blades, not only patches of color. Walk through virtual rows (a picture of blades from the side) and take the height where the look meets a blade as `share`. Read with `.grad` from the size of a pixel.
+8. Blades of the shader double in size with the size of a pixel on the ground, not with meters; fade between two sizes. Skip rows in powers of two where the look is flat, or smooth bands appear.
+9. Loose real blades far away (`fringe`) break up the edges of hills.
+10. If the land is a height map, replace `height()` and `heightAt()` together. They must agree.
 
 ## Check
 
-Paint the blades (`marks`) to find the border, then look at it without paint: towards the sun, away from it, from above, while walking. Weak card: blades to 20 m, no depth, fewer blades a tile.
+Look at full resolution (4K, pixel for pixel): smooth bands and wrong sizes hide in small pictures. Compare mean colors of a strip with real blades up to 260 m and with none; set `BRIGHT` by that. Paint the blades (`marks`) to find the border, then look at it without paint: towards the sun, away from it, from above, while walking. Weak card: blades to 20 m, no fringe, fewer steps.
