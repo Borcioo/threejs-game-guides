@@ -1,7 +1,8 @@
 /** The ground: bare, painted in one color, or a shader that looks as if grass stood there. */
 import * as THREE from "three/webgpu";
-import { abs, Break, cameraPosition, cameraProjectionMatrix, ceil, exp2, float, floor, Fn, fract, If, int, log2, Loop, mix, normalize, positionWorld, screenSize, select, sign, sin, smoothstep, texture, uniform, vec2, vec3 } from "three/tsl";
+import { abs, Break, cameraPosition, cameraProjectionMatrix, ceil, exp2, float, floor, Fn, fract, If, int, log2, Loop, max, mix, normalize, positionWorld, screenSize, select, sign, sin, smoothstep, texture, uniform, vec2, vec3 } from "three/tsl";
 import { grassColor, gustAt, heightAt, noise, plain, row, TALL, tuftAt, upAt } from "./meadow.js";
+import { makeEdge } from "./edge.js";
 
 /** Rows that a look can cross. */
 const STEPS = 12;
@@ -9,11 +10,14 @@ const STEPS = 12;
  * Up to this many meters for a pixel the blades of the shader are as large as real ones; at twice as many, twice as large.
  * With this camera that is at 14 m in 1080p and at 28 m in 4K: a sharper screen gets finer grass.
  */
-const FINE = 0.012;
+export const FINE = 0.012;
 /** Meters between two rows, and along one picture of 80 blades. */
-const [GAP, WIDE] = [0.21, 2.2];
+const GAP = 0.21;
+export const WIDE = 2.2;
 /** Brings it to the brightness of real blades at the same place (`blades` up to 260 m against 10 m). */
-const BRIGHT = 1.3;
+export const BRIGHT = 1.3;
+/** Height of the grass if everything is `size` times as large. Less than that, or hills would grow a forest. */
+export const tallOf = (size) => size.pow(0.62).mul(TALL);
 
 export function makeGround(reach, blades) {
   const material = new THREE.MeshBasicNodeMaterial();
@@ -37,15 +41,18 @@ export function makeGround(reach, blades) {
    * `size`: how large everything is. Far away a blade would be thinner than a pixel, so blades and gaps grow with the distance.
    * Gives how high on a blade the look ends, how bright that blade is, and how sure it met one.
    */
-  const met = Fn(([size]) => {
+  /** A flat look would pass over all rows before it is down in the grass. Then only every second row stands there, or every fourth ... This is the power of two. */
+  const skipAt = (size) => {
+    const side = toEye.xz.div(steep.max(0.02));
+    return log2(max(abs(side.x), abs(side.y)).mul(tallOf(size)).div(size.mul(GAP)).mul(0.75 / STEPS).max(1));
+  };
+  const met = Fn(([size, skips]) => {
     const flat = toEye.xz.div(steep.max(0.02)); // meters aside for each meter down
     // Rows run along x or z: those that the look crosses more squarely.
     const isX = abs(toEye.x).greaterThan(abs(toEye.z));
     const [forth, aside] = [select(isX, at.x, at.y), select(isX, at.y, at.x)];
     const [slope, drift] = [select(isX, flat.x, flat.y), select(isX, flat.y, flat.x)];
-    const tall = float(TALL).mul(size.pow(0.62));
-    // A flat look would pass over all rows before it is down in the grass. Then only every second row stands there, or every fourth ...
-    const skips = exp2(ceil(log2(abs(slope).mul(tall).div(size.mul(GAP)).mul(0.75 / STEPS).max(1))));
+    const tall = tallOf(size);
     const gap = size.mul(GAP).mul(skips).toVar();
     // From the ground back to where the look comes in at the tips; first row on that way.
     const inside = forth.add(slope.mul(tall));
@@ -91,9 +98,14 @@ export function makeGround(reach, blades) {
         // Two sizes at a time, and one fades into the next: a size that grew all the time would swim.
         const step = log2(pixel.div(FINE).max(1)).toVar();
         const [size, part] = [exp2(floor(step)), smoothstep(0.6, 1, fract(step))];
-        const found = met(size).toVar();
-        If(part.greaterThan(0), () => {
-          found.assign(mix(found, met(size.mul(2)), part));
+        // The same for skipped rows. A sudden change would be a cut across the meadow.
+        const rare = skipAt(size).toVar();
+        const skips = exp2(floor(rare)).toVar();
+        const more = smoothstep(0.5, 1, fract(rare)).toVar();
+        const found = met(size, skips).toVar();
+        If(part.greaterThan(0).or(more.greaterThan(0)), () => {
+          const other = met(select(part.greaterThan(more), size.mul(2), size), select(part.greaterThan(more), skips, skips.mul(2)));
+          found.assign(mix(found, other, max(part, more)));
         });
         share.assign(found.x.mul(BRIGHT));
         tone.assign(found.y.add(found.z.oneMinus()).sub(1).mul(1.7).add(1).max(0.3));
@@ -114,5 +126,5 @@ export function makeGround(reach, blades) {
   const corner = shape.getAttribute("position");
   for (let i = 0; i < corner.count; i++) corner.setY(i, heightAt(corner.getX(i), corner.getZ(i)));
   shape.computeBoundingSphere();
-  return { mesh: new THREE.Mesh(shape, material), way, depth };
+  return { mesh: new THREE.Mesh(shape, material), edge: makeEdge(shape, reach), way, depth };
 }
